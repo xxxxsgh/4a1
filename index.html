@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>4a1 — Quatro a Um · Monte seu Flu dos sonhos</title>
+<meta name="description" content="Role o dado, escale lendas do Fluminense e simule: seu time faz 4 a 1 no Flamengo?">
+<style>
+/* ============================================================
+   THEME/CSS — jornal vintage em grená escuro + verde Flu
+   ============================================================ */
+:root{
+  --papel:#3A0A12;
+  --papel-2:#48101B;
+  --papel-3:#571424;
+  --tinta:#F5F0EA;
+  --tinta-suave:#D9C7B6;
+  --grena:#7A1525;
+  --grena-escuro:#56101C;
+  --verde:#006341;
+  --verde-claro:#1DB97F;
+  --campo:#35854F;
+  --campo-2:#2E7847;
+  --dourado:#C9A227;
+  --dourado-escuro:#E0BC4A;
+  --regua:rgba(245,240,234,0.85);
+  --regua-fina:rgba(245,240,234,0.22);
+  --cond:"Arial Narrow","Helvetica Neue Condensed","Roboto Condensed",Arial,sans-serif;
+  --serif:Georgia,"Times New Roman",serif;
+  --sans:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html{scroll-behavior:smooth;}
+body{
+  font-family:var(--serif);
+  color:var(--tinta);
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(122,21,37,0.5),transparent 60%),
+    radial-gradient(ellipse at 50% 110%,rgba(0,0,0,0.5),transparent 55%),
+    #2A070D;
+  min-height:100vh;
+  overflow-x:hidden;
+}
+a{color:var(--verde-claro);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px;}
+button{font-family:inherit;cursor:pointer;}
+.hide{display:none !important;}
+
+/* ---------- masthead (cabeçalho de jornal) ---------- */
+.masthead{
+  border-bottom:3px double var(--regua);
+  background:linear-gradient(180deg,rgba(0,0,0,0.28),transparent);
+  position:relative;z-index:30;
+}
+.mast-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  max-width:1060px;margin:0 auto;padding:10px 16px;
+}
+.selo{
+  font-style:italic;font-size:12px;color:var(--tinta-suave);
+  letter-spacing:0.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.topnav{display:flex;gap:2px;align-items:center;flex:0 0 auto;}
+.topnav button{
+  background:none;border:none;color:var(--tinta);
+  font-family:var(--cond);font-weight:800;font-size:13px;text-transform:uppercase;
+  letter-spacing:0.08em;padding:10px 10px;min-height:44px;
+  border-bottom:2px solid transparent;
+}
+.topnav button:hover{border-bottom-color:var(--verde-claro);color:var(--verde-claro);}
+.menu-drop{
+  position:absolute;right:14px;top:52px;background:var(--papel);
+  border:1.5px solid var(--tinta);box-shadow:4px 4px 0 rgba(0,0,0,0.25);
+  min-width:190px;overflow:hidden;
+}
+.menu-drop button{
+  display:block;width:100%;text-align:left;background:none;border:none;
+  border-bottom:1px solid var(--regua-fina);
+  color:var(--tinta);padding:13px 16px;font-size:13px;min-height:44px;font-family:var(--serif);
+}
+.menu-drop button:last-child{border-bottom:none;}
+.menu-drop button:hover{background:var(--papel-2);color:var(--verde-claro);}
+
+/* ---------- marca placar 4:1 ---------- */
+.placar-hero{
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  margin:34px auto 6px;
+}
+.placar-cel{
+  font-family:var(--cond);font-weight:800;
+  background:var(--verde);
+  border:2px solid var(--tinta);
+  color:var(--tinta);
+  font-size:clamp(60px,18vw,110px);
+  line-height:1;
+  padding:8px 20px;
+  box-shadow:5px 5px 0 rgba(0,0,0,0.3);
+}
+.placar-dois-pontos{
+  font-family:var(--cond);font-weight:800;color:var(--verde-claro);
+  font-size:clamp(44px,13vw,84px);line-height:1;
+  animation:pisca 1.1s steps(1) infinite;
+}
+@keyframes pisca{0%,49%{opacity:1}50%,100%{opacity:0.15}}
+.placar-legenda{
+  text-align:center;font-style:italic;font-size:12px;color:var(--tinta-suave);
+  margin-bottom:4px;letter-spacing:0.06em;
+}
+
+/* ---------- headline ---------- */
+.hero{text-align:center;padding:0 18px 28px;}
+.headline{
+  font-family:var(--cond);font-weight:800;
+  font-size:clamp(42px,11.5vw,92px);
+  line-height:0.94;letter-spacing:-0.02em;
+  text-transform:uppercase;margin-top:20px;color:var(--tinta);
+}
+.headline .l2{color:var(--verde-claro);}
+.sub{
+  color:var(--tinta-suave);max-width:540px;margin:16px auto 0;
+  font-size:15px;line-height:1.6;font-style:italic;
+}
+.cta-row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:26px;}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  font-family:var(--cond);font-weight:800;letter-spacing:0.05em;
+  font-size:17px;text-transform:uppercase;
+  padding:13px 26px;min-height:48px;min-width:44px;
+  border:2px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.3);
+  transition:transform 0.1s ease,box-shadow 0.1s ease;
+}
+.btn:active{transform:translate(3px,3px);box-shadow:1px 1px 0 rgba(0,0,0,0.3);}
+.btn-verde{background:var(--verde);color:var(--tinta);}
+.btn-verde:hover{background:#0B7A50;}
+.btn-grena{background:var(--papel);color:var(--tinta);}
+.btn-grena:hover{background:var(--papel-2);}
+.btn-ouro{background:var(--dourado);color:#23110A;}
+.btn-ouro:hover{background:#DDBA45;}
+.btn-mini{font-size:14px;padding:9px 16px;min-height:44px;box-shadow:3px 3px 0 rgba(0,0,0,0.3);}
+.badge-novo{
+  background:var(--verde);color:var(--tinta);font-size:10px;font-weight:800;
+  padding:3px 8px;letter-spacing:0.1em;font-family:var(--cond);
+}
+
+/* ---------- faixa de camisas ---------- */
+.faixa-wrap{padding:30px 0 6px;border-top:1px solid var(--regua-fina);}
+.faixa-titulo{
+  text-align:center;font-family:var(--cond);font-weight:800;font-size:12px;
+  letter-spacing:0.22em;text-transform:uppercase;
+  color:var(--tinta-suave);margin-bottom:16px;
+}
+.faixa{
+  display:flex;gap:10px;overflow-x:auto;padding:4px 16px 18px;
+  scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;
+  scrollbar-width:none;
+}
+.faixa::-webkit-scrollbar{display:none;}
+.camisa{
+  flex:0 0 auto;scroll-snap-align:start;
+  width:88px;min-height:104px;
+  background:var(--papel);
+  border:1.5px solid var(--tinta);
+  box-shadow:3px 3px 0 rgba(0,0,0,0.18);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:4px;padding:10px 6px;
+}
+.camisa .num{
+  font-family:var(--cond);font-weight:800;font-size:40px;line-height:1;
+  color:var(--verde-claro);
+}
+.camisa .nome{
+  font-family:var(--cond);font-size:11px;color:var(--tinta);text-align:center;
+  line-height:1.2;text-transform:uppercase;letter-spacing:0.04em;
+}
+
+/* ---------- seção 3 passos ---------- */
+.passos{
+  display:grid;grid-template-columns:1fr;gap:14px;
+  max-width:880px;margin:28px auto;padding:0 18px;
+}
+.passo{
+  background:var(--papel);border:1.5px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.18);
+  padding:18px 20px;display:flex;gap:16px;align-items:flex-start;
+}
+.passo .n{
+  font-family:var(--serif);font-weight:700;font-size:44px;line-height:1;
+  color:var(--verde-claro);font-style:italic;
+}
+.passo h3{
+  font-family:var(--cond);font-weight:800;font-size:21px;text-transform:uppercase;
+  letter-spacing:0.03em;margin-bottom:4px;border-bottom:2px solid var(--verde-claro);
+  display:inline-block;padding-bottom:2px;
+}
+.passo p{color:var(--tinta-suave);font-size:13px;line-height:1.55;}
+
+/* ---------- stats + rodapé ---------- */
+.stats-linha{
+  text-align:center;color:var(--tinta-suave);font-size:13px;font-style:italic;
+  padding:18px;border-top:1px solid var(--regua-fina);
+}
+.rodape{
+  text-align:center;color:var(--tinta-suave);font-size:12px;
+  padding:18px 16px 40px;letter-spacing:0.04em;
+  border-top:3px double var(--regua);max-width:1060px;margin:24px auto 0;
+}
+.rodape b{color:var(--tinta);font-family:var(--cond);letter-spacing:0.08em;text-transform:uppercase;}
+
+/* ---------- telas internas ---------- */
+.screen{max-width:1060px;margin:0 auto;padding:18px 16px 60px;}
+.tela-cab{
+  display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  margin-bottom:16px;flex-wrap:wrap;
+  border-bottom:2px solid var(--tinta);padding-bottom:8px;
+}
+.tela-cab h2{
+  font-family:var(--cond);font-weight:800;font-size:30px;text-transform:uppercase;
+  letter-spacing:-0.01em;
+}
+.tela-cab .sub-cab{font-style:italic;font-size:12px;color:var(--tinta-suave);}
+.voltar{
+  background:none;border:1.5px solid var(--tinta);color:var(--tinta);
+  font-family:var(--cond);font-weight:800;text-transform:uppercase;letter-spacing:0.06em;
+  padding:9px 14px;font-size:12px;min-height:44px;
+  box-shadow:3px 3px 0 rgba(0,0,0,0.2);
+}
+.voltar:hover{background:var(--papel-2);}
+
+/* ---------- mesa do draft (3 colunas) ---------- */
+.mesa{display:grid;grid-template-columns:1fr;gap:14px;}
+.painel{
+  background:var(--papel);border:1.5px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.18);
+  padding:14px;
+}
+.painel h4{
+  font-family:var(--cond);font-weight:800;font-size:13px;text-transform:uppercase;
+  letter-spacing:0.18em;color:var(--tinta-suave);
+  border-bottom:1px solid var(--regua-fina);padding-bottom:6px;margin-bottom:10px;
+}
+
+/* formações em mini-diagramas */
+.form-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.form-btn{
+  background:var(--papel);border:1.5px solid var(--regua-fina);
+  padding:7px 5px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;
+  min-height:44px;
+}
+.form-btn .mini-campo{
+  width:100%;max-width:64px;aspect-ratio:3/4;position:relative;
+  background:var(--campo);border:1px solid rgba(255,255,255,0.55);
+}
+.form-btn .mini-campo i{
+  position:absolute;width:6px;height:6px;border-radius:50%;
+  background:var(--tinta);transform:translate(-50%,-50%);
+  box-shadow:0 0 0 1px rgba(0,0,0,0.25);
+}
+.form-btn .rotulo{
+  font-family:var(--cond);font-weight:800;font-size:12px;letter-spacing:0.04em;
+}
+.form-btn.ativa{border-color:var(--tinta);box-shadow:3px 3px 0 rgba(0,0,0,0.25);background:var(--papel-2);}
+.form-btn.ativa .rotulo{color:var(--verde-claro);}
+.form-btn:disabled{opacity:0.45;cursor:default;}
+
+/* dado */
+.dado-painel{display:flex;flex-direction:column;align-items:center;gap:14px;padding:18px 14px;}
+.rodada-info{
+  font-family:var(--cond);font-weight:800;font-size:13px;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--verde-claro);
+}
+.dado-cena{width:84px;height:84px;perspective:520px;}
+.dado{
+  width:100%;height:100%;position:relative;transform-style:preserve-3d;
+  transform:rotateX(-18deg) rotateY(24deg);
+  transition:transform 0.5s ease-out;
+}
+.dado.girando{animation:rolar 0.9s linear infinite;}
+@keyframes rolar{
+  0%{transform:rotateX(0deg) rotateY(0deg) rotateZ(0deg);}
+  100%{transform:rotateX(360deg) rotateY(720deg) rotateZ(360deg);}
+}
+.face{
+  position:absolute;width:84px;height:84px;
+  background:linear-gradient(160deg,#0E8A5C,#006341);
+  border:2px solid var(--tinta);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--cond);font-weight:800;font-size:40px;color:var(--tinta);
+  backface-visibility:hidden;
+}
+.face.f1{transform:translateZ(42px);}
+.face.f2{transform:rotateY(90deg) translateZ(42px);}
+.face.f3{transform:rotateY(180deg) translateZ(42px);}
+.face.f4{transform:rotateY(-90deg) translateZ(42px);}
+.face.f5{transform:rotateX(90deg) translateZ(42px);}
+.face.f6{transform:rotateX(-90deg) translateZ(42px);}
+.msg-flash{
+  text-align:center;font-style:italic;font-size:12px;color:var(--tinta-suave);
+  min-height:18px;line-height:1.45;
+}
+
+/* ---------- campo ---------- */
+.campo-wrap{position:relative;}
+.campo{
+  position:relative;width:100%;aspect-ratio:2/2.6;max-height:600px;
+  background:
+    repeating-linear-gradient(0deg,rgba(255,255,255,0.05) 0 9%,transparent 9% 18%),
+    linear-gradient(180deg,var(--campo),var(--campo-2));
+  border:2px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.22);
+  overflow:hidden;
+}
+.campo .meiocampo{position:absolute;left:0;right:0;top:50%;border-top:2px solid rgba(255,255,255,0.65);}
+.campo .circulo{
+  position:absolute;left:50%;top:50%;width:26%;aspect-ratio:1;
+  border:2px solid rgba(255,255,255,0.65);border-radius:50%;
+  transform:translate(-50%,-50%);
+}
+.campo .area-cima,.campo .area-baixo{
+  position:absolute;left:25%;width:50%;height:13%;
+  border:2px solid rgba(255,255,255,0.65);
+}
+.campo .area-cima{top:-2px;border-top:none;}
+.campo .area-baixo{bottom:-2px;border-bottom:none;}
+.chip{
+  position:absolute;transform:translate(-50%,-50%);
+  display:flex;flex-direction:column;align-items:center;gap:2px;width:74px;
+}
+.chip .camiseta{
+  width:40px;height:40px;border-radius:9px 9px 11px 11px;
+  background:linear-gradient(90deg,var(--grena) 0 32%,#F5F0EA 32% 68%,var(--verde) 68% 100%);
+  border:2px solid var(--tinta);display:flex;align-items:center;justify-content:center;
+  font-family:var(--cond);font-weight:800;font-size:16px;color:#221B11;
+  text-shadow:0 0 4px rgba(255,255,255,0.7);
+  box-shadow:0 3px 7px rgba(0,0,0,0.35);
+}
+.chip .cnome{
+  font-family:var(--cond);font-size:9.5px;letter-spacing:0.02em;
+  background:rgba(20,4,7,0.85);color:var(--tinta);
+  border:1px solid rgba(245,240,234,0.4);
+  padding:1px 5px;text-align:center;line-height:1.25;max-width:80px;
+  text-transform:uppercase;
+}
+.chip .vazio{
+  width:34px;height:34px;border-radius:50%;border:2px dashed rgba(255,255,255,0.55);
+  display:flex;align-items:center;justify-content:center;
+  font-family:var(--cond);font-weight:800;font-size:10px;color:rgba(255,255,255,0.75);
+}
+.overall-box{
+  position:absolute;top:10px;right:10px;z-index:5;
+  background:#14040A;border:2px solid var(--tinta);
+  padding:5px 12px;text-align:center;
+  box-shadow:3px 3px 0 rgba(0,0,0,0.35);
+}
+.overall-box .ov{
+  font-family:var(--cond);font-weight:800;font-size:32px;line-height:1;
+  color:var(--dourado);
+}
+.overall-box .lbl{
+  font-family:var(--cond);font-size:9px;letter-spacing:0.2em;color:var(--tinta);
+  text-transform:uppercase;
+}
+
+/* ---------- painel direito: listas ---------- */
+.lista-cab{margin-bottom:8px;}
+.lista-cab .titulo-elenco{
+  font-family:var(--cond);font-weight:800;font-size:18px;line-height:1.15;
+  text-transform:uppercase;
+}
+.lista-cab .conq{
+  color:var(--dourado-escuro);font-size:11px;font-style:italic;margin-top:3px;
+}
+.lista-cab .dica{color:var(--tinta-suave);font-size:11px;font-style:italic;margin-top:4px;line-height:1.4;}
+.jog-lista{display:flex;flex-direction:column;}
+.jog-card{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:none;border:none;border-bottom:1px solid var(--regua-fina);
+  padding:9px 4px;color:var(--tinta);min-height:46px;
+  transition:background 0.1s ease;
+}
+.jog-card:not(:disabled):hover{background:rgba(245,240,234,0.06);}
+.jog-card:disabled{opacity:0.32;cursor:not-allowed;}
+.jog-card .pos{
+  font-family:var(--cond);font-weight:800;font-size:11px;color:var(--verde-claro);
+  width:34px;flex:0 0 auto;letter-spacing:0.06em;
+}
+.jog-card .nm{flex:1;font-size:14px;}
+.jog-card .nm small{display:block;font-size:10px;color:var(--tinta-suave);font-style:italic;}
+.jog-card .rt{
+  background:var(--verde);color:var(--tinta);font-family:var(--cond);font-weight:800;
+  font-size:15px;padding:3px 9px;flex:0 0 auto;
+}
+.jog-card.row-vazia{opacity:0.45;}
+.jog-card.row-vazia .rt{background:var(--papel-3);color:var(--tinta-suave);}
+
+/* ---------- ações ---------- */
+.acoes{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;}
+.aviso{color:var(--dourado);font-size:12px;font-style:italic;margin-top:8px;min-height:16px;}
+
+/* ---------- simulação ---------- */
+.sim-lista{display:flex;flex-direction:column;gap:0;margin-top:8px;
+  background:var(--papel);border:1.5px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.18);padding:6px 14px;
+}
+.simrow{
+  border-bottom:1px solid var(--regua-fina);
+  padding:11px 0;display:flex;align-items:center;gap:10px;
+  opacity:0;transform:translateY(12px);transition:opacity 0.4s ease,transform 0.4s ease;
+}
+.simrow:last-child{border-bottom:none;}
+.simrow.show{opacity:1;transform:none;}
+.simrow .fase{
+  font-family:var(--cond);font-weight:800;font-size:10px;letter-spacing:0.12em;
+  text-transform:uppercase;color:var(--tinta-suave);
+  width:72px;flex:0 0 auto;line-height:1.4;
+}
+.simrow .times{flex:1;font-family:var(--cond);font-weight:800;font-size:16px;text-transform:uppercase;line-height:1.3;}
+.simrow .times small{display:block;color:var(--tinta-suave);font-size:10px;font-family:var(--serif);font-weight:400;font-style:italic;text-transform:none;}
+.simrow .golz{
+  font-family:var(--cond);font-weight:800;font-size:24px;
+  background:var(--verde);color:var(--tinta);
+  padding:4px 12px;white-space:nowrap;flex:0 0 auto;
+}
+.simrow.derrota .golz{background:var(--grena);}
+.sim-resultado{
+  margin-top:20px;text-align:center;padding:22px;
+  border:1.5px solid var(--tinta);background:var(--papel);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.18);
+}
+.sim-resultado h3{font-family:var(--cond);font-weight:800;font-size:26px;text-transform:uppercase;margin-bottom:8px;}
+.sim-resultado p{color:var(--tinta-suave);font-size:13px;font-style:italic;margin-bottom:16px;}
+
+/* ---------- tela 4 a 1 ---------- */
+#tela41{
+  position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;text-align:center;padding:24px;
+  background:
+    radial-gradient(circle at 50% 30%,rgba(201,162,39,0.3),transparent 62%),
+    #2A070D;
+  overflow:hidden;
+}
+#tela41 .quatro{
+  font-family:var(--cond);font-weight:800;font-size:clamp(80px,26vw,190px);
+  line-height:0.95;color:var(--dourado);letter-spacing:-0.03em;
+  text-shadow:5px 5px 0 rgba(122,21,37,0.85);
+}
+#tela41 h2{
+  font-family:var(--cond);font-weight:800;font-size:clamp(24px,6.5vw,48px);
+  text-transform:uppercase;letter-spacing:0.04em;margin:14px 0 8px;
+  border-top:3px double var(--regua);border-bottom:3px double var(--regua);
+  padding:8px 4px;
+}
+#tela41 p{color:var(--tinta-suave);max-width:440px;font-size:14px;font-style:italic;margin-bottom:24px;}
+.confete{
+  position:absolute;top:-20px;width:9px;height:16px;border-radius:2px;
+  animation:cair linear forwards;
+}
+@keyframes cair{
+  0%{transform:translateY(-5vh) rotate(0deg);}
+  100%{transform:translateY(112vh) rotate(720deg);}
+}
+
+/* ---------- share ---------- */
+.share-box{
+  background:var(--papel);border:1.5px solid var(--tinta);
+  box-shadow:4px 4px 0 rgba(0,0,0,0.18);
+  padding:18px;margin-bottom:16px;
+}
+.share-box h3{font-family:var(--cond);font-weight:800;font-size:19px;text-transform:uppercase;margin-bottom:8px;border-bottom:2px solid var(--verde-claro);display:inline-block;padding-bottom:2px;}
+.share-box p{color:var(--tinta-suave);font-size:13px;font-style:italic;margin:8px 0 12px;line-height:1.5;}
+.share-box textarea,.share-box input{
+  width:100%;background:#14040A;border:1.5px solid var(--tinta);
+  color:var(--verde-claro);font-family:Consolas,Menlo,monospace;font-size:12px;
+  padding:12px;resize:vertical;min-height:44px;
+}
+.share-box textarea{min-height:78px;}
+.share-acao{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;}
+
+/* ---------- desktop: mesa em 3 colunas ---------- */
+@media(min-width:880px){
+  .passos{grid-template-columns:repeat(3,1fr);}
+  .mesa{grid-template-columns:218px minmax(0,1fr) 300px;align-items:start;}
+  .form-grid{grid-template-columns:repeat(2,1fr);}
+  .col-esq{display:flex;flex-direction:column;gap:14px;}
+  .col-dir .painel{max-height:640px;overflow-y:auto;}
+  .camisa{width:96px;}
+}
+</style>
+</head>
+<body>
+
+<!-- ============ MASTHEAD ============ -->
+<header class="masthead">
+  <div class="mast-row">
+    <span class="selo">Copa Tricolor dos sonhos · 1975 — 2025</span>
+    <nav class="topnav">
+      <button id="btnPerfil" type="button">Perfil</button>
+      <button id="btnAjustes" type="button">Ajustes ▾</button>
+    </nav>
+  </div>
+  <div class="menu-drop hide" id="menuAjustes">
+    <button type="button" id="mReiniciar">Reiniciar jogo</button>
+    <button type="button" id="mSobre">Sobre o 4a1</button>
+  </div>
+  <div class="menu-drop hide" id="menuPerfil">
+    <button type="button" disabled style="opacity:.65">Visitante tricolor 🇭🇺</button>
+    <button type="button" id="mMeuCodigo">Meu último código</button>
+  </div>
+</header>
+
+<main>
+
+<!-- ============ LANDING ============ -->
+<section id="screen-landing">
+  <div class="placar-hero" aria-label="Placar 4 a 1">
+    <span class="placar-cel">4</span>
+    <span class="placar-dois-pontos">:</span>
+    <span class="placar-cel">1</span>
+  </div>
+  <div class="placar-legenda">edição extra · o jornal do Flu dos sonhos</div>
+
+  <div class="hero">
+    <h1 class="headline">Role o dado.<br><span class="l2">Monte seu Flu</span><br>dos sonhos</h1>
+    <p class="sub">Role o dado: sai um elenco histórico do Fluminense. Escale um craque que esteve lá, complete os 11 e simule — seu time faz 4 a 1 no Flamengo? Ou leve o Flu à Copa de 2026.</p>
+    <div class="cta-row">
+      <button class="btn btn-verde" id="btnJogar" type="button">Jogar agora →</button>
+      <button class="btn btn-grena" id="btnAmigos" type="button">Com amigos <span class="badge-novo">Novo</span></button>
+    </div>
+  </div>
+
+  <div class="faixa-wrap">
+    <div class="faixa-titulo">Lendas que podem cair no seu dado</div>
+    <div class="faixa" id="faixaCamisas"></div>
+  </div>
+
+  <div class="passos">
+    <div class="passo"><div class="n">01</div><div><h3>Role</h3><p>Sorteia um elenco e uma temporada do Flu</p></div></div>
+    <div class="passo"><div class="n">02</div><div><h3>Monte</h3><p>Escale um craque que jogou ali</p></div></div>
+    <div class="passo"><div class="n">03</div><div><h3>Simule</h3><p>Veja se seu time faz 4 a 1</p></div></div>
+  </div>
+
+  <div class="stats-linha">12 temporadas · 12 elencos · 210+ jogadores · novo modo Copa 2026 · <a href="#" id="linkAval">Discorda de alguma avaliação?</a></div>
+</section>
+
+<!-- ============ DRAFT (mesa 3 colunas) ============ -->
+<section id="screen-draft" class="screen hide">
+  <div class="tela-cab">
+    <h2>Draft tricolor</h2>
+    <span class="sub-cab" id="draftRodadaCab"></span>
+    <button class="voltar" data-volta="landing" type="button">← Voltar</button>
+  </div>
+
+  <div class="mesa">
+    <aside class="col-esq">
+      <div class="painel">
+        <h4>Formação</h4>
+        <div class="form-grid" id="formRow"></div>
+      </div>
+      <div class="painel dado-painel">
+        <div class="rodada-info" id="rodadaInfo">Rodada 1 / 11</div>
+        <div class="dado-cena">
+          <div class="dado" id="dado">
+            <div class="face f1">1</div><div class="face f2">2</div><div class="face f3">3</div>
+            <div class="face f4">4</div><div class="face f5">5</div><div class="face f6">6</div>
+          </div>
+        </div>
+        <button class="btn btn-ouro" id="btnRolar" type="button">Rolar</button>
+        <div class="msg-flash" id="draftMsg"></div>
+      </div>
+    </aside>
+
+    <div class="col-campo">
+      <div class="campo-wrap">
+        <div class="overall-box"><div class="ov" id="ovDraft">—</div><div class="lbl">Overall</div></div>
+        <div class="campo" id="campoDraft">
+          <div class="area-cima"></div><div class="area-baixo"></div>
+          <div class="meiocampo"></div><div class="circulo"></div>
+        </div>
+      </div>
+    </div>
+
+    <aside class="col-dir">
+      <div class="painel" id="painelDir"></div>
+    </aside>
+  </div>
+</section>
+
+<!-- ============ CAMPO (time completo) ============ -->
+<section id="screen-field" class="screen hide">
+  <div class="tela-cab">
+    <h2 id="fieldTitulo">Seu Flu dos sonhos</h2>
+    <button class="voltar" data-volta="landing" type="button">← Início</button>
+  </div>
+  <div class="mesa">
+    <div class="col-campo" style="grid-column:1/-1;max-width:560px;margin:0 auto;width:100%;">
+      <div class="campo-wrap">
+        <div class="overall-box"><div class="ov" id="ovNum">00</div><div class="lbl">Overall</div></div>
+        <div class="campo" id="campo">
+          <div class="area-cima"></div><div class="area-baixo"></div>
+          <div class="meiocampo"></div><div class="circulo"></div>
+        </div>
+      </div>
+      <div class="acoes">
+        <button class="btn btn-verde" id="btnSimular" type="button">Copa Tricolor →</button>
+        <button class="btn btn-grena" id="btnSimular26" type="button">Copa 2026 🌎 <span class="badge-novo">Novo</span></button>
+        <button class="btn btn-grena btn-mini" id="btnCopiar" type="button">Copiar código</button>
+        <button class="btn btn-grena btn-mini" data-volta="draft-novo" type="button">Novo time</button>
+      </div>
+      <div class="aviso" id="fieldAviso"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ SIMULAÇÃO ============ -->
+<section id="screen-sim" class="screen hide">
+  <div class="tela-cab">
+    <h2 id="simTitulo">Copa Tricolor dos Sonhos</h2>
+    <button class="voltar" data-volta="field" type="button">← Time</button>
+  </div>
+  <div class="sim-lista" id="simLista"></div>
+  <div class="sim-resultado hide" id="simResultado"></div>
+</section>
+
+<!-- ============ COM AMIGOS / SHARE ============ -->
+<section id="screen-share" class="screen hide">
+  <div class="tela-cab">
+    <h2>Com amigos</h2>
+    <button class="voltar" data-volta="landing" type="button">← Voltar</button>
+  </div>
+  <div class="share-box">
+    <h3>Seu código</h3>
+    <p>Monte um time e o código aparece aqui. Mande para um amigo e compare quem chega ao 4 a 1.</p>
+    <textarea id="meuCodigo" readonly placeholder="Monte um time primeiro..."></textarea>
+    <div class="share-acao">
+      <button class="btn btn-verde btn-mini" id="btnCopiar2" type="button">Copiar</button>
+      <button class="btn btn-grena btn-mini" id="btnIrDraft" type="button">Montar um time</button>
+    </div>
+    <div class="aviso" id="shareAviso1"></div>
+  </div>
+  <div class="share-box">
+    <h3>Carregar código</h3>
+    <p>Cole o código de um amigo para ver o time dele em campo e simular a copa.</p>
+    <input id="codigoEntrada" placeholder="Cole o código aqui" autocomplete="off">
+    <div class="share-acao">
+      <button class="btn btn-verde btn-mini" id="btnCarregar" type="button">Carregar →</button>
+    </div>
+    <div class="aviso" id="shareAviso2"></div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ TELA 4 A 1 ============ -->
+<div id="tela41" class="hide">
+  <div class="quatro">4×1</div>
+  <h2>Quatro a Um — Noite Histórica</h2>
+  <p id="tela41Sub"></p>
+  <div class="cta-row">
+    <button class="btn btn-ouro" id="btn41Share" type="button">Compartilhar time</button>
+    <button class="btn btn-grena" id="btn41Denovo" type="button">Jogar de novo</button>
+  </div>
+</div>
+
+<footer class="rodape"><b>4a1 — Quatro a Um</b> · monte · simule · 4 a 1</footer>
+
+<script>
+"use strict";
+/* ============================================================
+   DATABASE — 12 elencos históricos do Fluminense
+   {id, nome, pos, rating, elenco, ano}
+   ============================================================ */
+var DB = [];
+var ELENCOS = [];
+var _id = 1;
+function addElenco(ano, apelido, conquista, jogadores){
+  var e = { idx: ELENCOS.length, ano: ano, apelido: apelido, conquista: conquista, jogadores: [] };
+  for (var i = 0; i < jogadores.length; i++) {
+    var j = jogadores[i];
+    var p = { id: _id++, nome: j[0], pos: j[1], rating: j[2], elenco: apelido, ano: ano };
+    DB.push(p);
+    e.jogadores.push(p);
+  }
+  ELENCOS.push(e);
+}
+
+addElenco("1975-76", "Máquina Tricolor", "Bicampeão Carioca", [
+  ["Félix","GOL",88],["Renato","GOL",76],
+  ["Carlos Alberto Torres","LAT",93],["Rodrigues Neto","LAT",84],["Marco Antônio","LAT",86],
+  ["Silveira","ZAG",82],["Miguel","ZAG",80],["Edinho","ZAG",85],
+  ["Zé Mário","VOL",81],["Pintinho","VOL",83],
+  ["Rivellino","MEI",95],["Paulo Cézar Caju","MEI",89],["Dirceu","MEI",87],
+  ["Gil","ATA",86],["Doval","ATA",85],["Cafuringa","ATA",82],
+  ["Cláudio Adão","ATA",83],["Manfrini","ATA",79]
+]);
+addElenco("1984", "Brasileiro 1984", "Campeão Brasileiro", [
+  ["Paulo Victor","GOL",87],["Roberto","GOL",73],
+  ["Aldo","LAT",82],["Branco","LAT",90],["Gilberto","LAT",77],
+  ["Vica","ZAG",83],["Ricardo Gomes","ZAG",88],["Duílio","ZAG",81],["Júlio César","ZAG",75],
+  ["Jandir","VOL",82],["Leomir","VOL",78],
+  ["Deley","MEI",84],["Romerito","MEI",92],["Assis","MEI",89],
+  ["Tato","ATA",83],["Washington","ATA",85],["Paulinho","ATA",77]
+]);
+addElenco("1983-85", "Tri Carioca", "Tricampeão Carioca", [
+  ["Paulo Victor","GOL",86],["Márcio","GOL",71],
+  ["Edevaldo","LAT",80],["Branco","LAT",88],["Aldo","LAT",81],
+  ["Ricardo Gomes","ZAG",87],["Vica","ZAG",82],["Duílio","ZAG",80],
+  ["Jandir","VOL",81],["Leomir","VOL",77],
+  ["Deley","MEI",83],["Romerito","MEI",91],["Assis","MEI",90],["Marquinho","MEI",76],
+  ["Washington","ATA",84],["Tato","ATA",82],["Paulinho Carioca","ATA",78]
+]);
+addElenco("1995", "Carioca 1995", "Campeão Carioca — gol de barriga", [
+  ["Ricardo Pinto","GOL",82],["Beto","GOL",72],
+  ["Cláudio","LAT",78],["Vágner","LAT",76],["Wellington","LAT",74],
+  ["Lira","ZAG",79],["Luiz Henrique","ZAG",80],["Edmilson","ZAG",74],["Henrique","ZAG",73],
+  ["Leandro Ávila","VOL",81],["Jorge Luís","VOL",75],
+  ["Marquinho","MEI",78],["Ailton","MEI",80],["Sandro","MEI",74],
+  ["Renato Gaúcho","ATA",88],["Ézio","ATA",87],["Carlinhos","ATA",75]
+]);
+addElenco("2002", "Carioca 2002", "Campeão Carioca", [
+  ["Murilo","GOL",81],["Flávio","GOL",71],
+  ["Jancarlos","LAT",78],["Maurício","LAT",74],
+  ["César","ZAG",79],["Edu","ZAG",76],["Anderson","ZAG",73],
+  ["Marcão","VOL",80],["Fabiano","VOL",75],["Rodrigo","VOL",72],
+  ["Fernando Diniz","MEI",81],["Roger","MEI",87],["Alessandro","MEI",73],
+  ["Magno Alves","ATA",89],["Agnaldo","ATA",84],["Romário","ATA",90],["Leandro","ATA",74]
+]);
+addElenco("2007", "Copa do Brasil 2007", "Campeão da Copa do Brasil", [
+  ["Fernando Henrique","GOL",84],["Ricardo Berna","GOL",74],
+  ["Gabriel","LAT",80],["Junior César","LAT",81],
+  ["Thiago Silva","ZAG",90],["Luiz Alberto","ZAG",83],["Antônio Carlos","ZAG",79],
+  ["Fabinho","VOL",78],["Arouca","VOL",82],["Ygor","VOL",75],
+  ["Cícero","MEI",84],["Thiago Neves","MEI",88],["Somália","MEI",76],
+  ["Dodô","ATA",86],["Adriano Magrão","ATA",82],["Alex Dias","ATA",78],["Maurício","ATA",73]
+]);
+addElenco("2008", "Libertadores 2008", "Vice da Libertadores — Coração Valente", [
+  ["Fernando Henrique","GOL",85],["Ricardo Berna","GOL",75],
+  ["Gabriel","LAT",81],["Junior César","LAT",82],
+  ["Thiago Silva","ZAG",92],["Luiz Alberto","ZAG",84],["Edcarlos","ZAG",77],
+  ["Arouca","VOL",83],["Romeu","VOL",80],["Ygor","VOL",77],
+  ["Cícero","MEI",85],["Conca","MEI",89],["Thiago Neves","MEI",90],["Maurício","MEI",75],
+  ["Washington","ATA",88],["Dodô","ATA",84],["Tartá","ATA",76]
+]);
+addElenco("2010", "Brasileiro 2010", "Campeão Brasileiro", [
+  ["Fernando Henrique","GOL",83],["Ricardo Berna","GOL",76],
+  ["Mariano","LAT",84],["Carlinhos","LAT",82],
+  ["Gum","ZAG",84],["Leandro Euzébio","ZAG",83],["Luiz Alberto","ZAG",79],
+  ["Diguinho","VOL",80],["Edinho","VOL",77],
+  ["Conca","MEI",92],["Deco","MEI",88],["Marquinho","MEI",81],["Tartá","MEI",77],
+  ["Fred","ATA",91],["Washington","ATA",84],["Emerson","ATA",85],["Rodriguinho","ATA",78],["Alan","ATA",76]
+]);
+addElenco("2012", "Brasileiro 2012", "Campeão Brasileiro", [
+  ["Diego Cavalieri","GOL",88],["Ricardo Berna","GOL",73],
+  ["Bruno","LAT",82],["Carlinhos","LAT",81],
+  ["Gum","ZAG",85],["Leandro Euzébio","ZAG",83],["Digão","ZAG",78],
+  ["Jean","VOL",85],["Diguinho","VOL",79],["Edinho","VOL",76],
+  ["Thiago Neves","MEI",87],["Deco","MEI",86],["Wagner","MEI",83],
+  ["Fred","ATA",93],["Rafael Sóbis","ATA",85],["Wellington Nem","ATA",84],["Rafael Moura","ATA",79]
+]);
+addElenco("2022", "Carioca 2022", "Campeão Carioca", [
+  ["Fábio","GOL",87],["Marcos Felipe","GOL",77],
+  ["Samuel Xavier","LAT",82],["Calegari","LAT",79],["Pineida","LAT",77],["Cris Silva","LAT",74],
+  ["Nino","ZAG",86],["Manoel","ZAG",82],["David Braz","ZAG",79],
+  ["Felipe Melo","VOL",84],["André","VOL",86],["Wellington","VOL",76],
+  ["Yago Felipe","MEI",80],["Nonato","MEI",79],["Ganso","MEI",85],
+  ["Arias","ATA",87],["Cano","ATA",90],["Luiz Henrique","ATA",84],["Matheus Martins","ATA",75]
+]);
+addElenco("2023", "Libertadores 2023", "Campeão da Libertadores", [
+  ["Fábio","GOL",90],["Vitor Eudes","GOL",71],
+  ["Samuel Xavier","LAT",83],["Marcelo","LAT",88],["Diogo Barbosa","LAT",79],["Guga","LAT",78],
+  ["Nino","ZAG",88],["Felipe Melo","ZAG",85],["Marlon","ZAG",76],
+  ["André","VOL",89],["Martinelli","VOL",84],["Alexsander","VOL",80],
+  ["Ganso","MEI",87],["Lima","MEI",81],["Leo Fernández","MEI",77],
+  ["Arias","ATA",89],["Keno","ATA",84],["Cano","ATA",93],["John Kennedy","ATA",82]
+]);
+addElenco("2024-25", "Recopa 2024 & Mundial 2025", "Recopa Sul-Americana e semifinal do Mundial", [
+  ["Fábio","GOL",89],["Vitor Eudes","GOL",72],
+  ["Samuel Xavier","LAT",80],["Fuentes","LAT",79],["Guga","LAT",77],["Renê","LAT",80],
+  ["Thiago Silva","ZAG",88],["Freytes","ZAG",81],["Ignácio","ZAG",80],
+  ["Martinelli","VOL",84],["Hércules","VOL",83],["Bernal","VOL",80],["Otávio","VOL",79],
+  ["Ganso","MEI",84],["Lima","MEI",78],["Nonato","MEI",78],
+  ["Arias","ATA",90],["Cano","ATA",86],["Everaldo","ATA",79],["Serna","ATA",80],["Soteldo","ATA",81]
+]);
+
+/* adversários — Copa Tricolor (clubes históricos) */
+var GRUPO_POOL = [
+  ["Bangu 1985",84],["Vasco 1989",86],["Botafogo 1995",85],["Grêmio 1996",86],
+  ["Internacional 1992",84],["Atlético-MG 1999",85],["Bahia 1988",83],
+  ["Coritiba 1985",82],["Guarani 1978",84],["Sport 1987",83]
+];
+var MATA_POOL = [
+  ["São Paulo 1993",91],["Santos 1962",93],["Palmeiras 1999",89],["Corinthians 2012",89],
+  ["Cruzeiro 2003",90],["Vasco 1997",88],["Grêmio 1983",89],["Botafogo 1962",90],["Internacional 2006",88]
+];
+var FLA_POOL = [["Flamengo 1981",92],["Flamengo 2019",92],["Flamengo 1992",89]];
+
+/* adversários — modo Copa 2026 (seleções) */
+var GRUPO_2026 = [
+  ["México 2026",84],["Canadá 2026",82],["Marrocos 2026",86],["Japão 2026",85],
+  ["Estados Unidos 2026",84],["Senegal 2026",85],["Suíça 2026",85],["Coreia do Sul 2026",83],
+  ["Equador 2026",84],["Noruega 2026",86]
+];
+var MATA_2026 = [
+  ["Inglaterra 2026",90],["Países Baixos 2026",89],["Itália 2026",88],["Portugal 2026",90],
+  ["Uruguai 2026",88],["Colômbia 2026",88],["Alemanha 2026",90],["Espanha 2026",92],["Croácia 2026",87]
+];
+var FINAL_2026 = [["Argentina 2026",93],["França 2026",93],["Brasil 2026",91]];
+
+/* formações: slots ordenados com coordenadas do campo (x,y em %) */
+var FORMATIONS = {
+  "4-3-3": [
+    {p:"GOL",x:50,y:90},{p:"LAT",x:12,y:72},{p:"ZAG",x:36,y:76},{p:"ZAG",x:64,y:76},{p:"LAT",x:88,y:72},
+    {p:"VOL",x:50,y:58},{p:"MEI",x:28,y:45},{p:"MEI",x:72,y:45},
+    {p:"ATA",x:15,y:24},{p:"ATA",x:50,y:16},{p:"ATA",x:85,y:24}
+  ],
+  "4-4-2": [
+    {p:"GOL",x:50,y:90},{p:"LAT",x:12,y:72},{p:"ZAG",x:36,y:76},{p:"ZAG",x:64,y:76},{p:"LAT",x:88,y:72},
+    {p:"VOL",x:38,y:56},{p:"VOL",x:62,y:56},{p:"MEI",x:14,y:40},{p:"MEI",x:86,y:40},
+    {p:"ATA",x:38,y:18},{p:"ATA",x:62,y:18}
+  ],
+  "3-5-2": [
+    {p:"GOL",x:50,y:90},{p:"ZAG",x:25,y:76},{p:"ZAG",x:50,y:79},{p:"ZAG",x:75,y:76},
+    {p:"LAT",x:10,y:52},{p:"LAT",x:90,y:52},{p:"VOL",x:50,y:62},{p:"MEI",x:32,y:42},{p:"MEI",x:68,y:42},
+    {p:"ATA",x:38,y:18},{p:"ATA",x:62,y:18}
+  ],
+  "4-2-3-1": [
+    {p:"GOL",x:50,y:90},{p:"LAT",x:12,y:72},{p:"ZAG",x:36,y:76},{p:"ZAG",x:64,y:76},{p:"LAT",x:88,y:72},
+    {p:"VOL",x:38,y:58},{p:"VOL",x:62,y:58},{p:"MEI",x:20,y:38},{p:"MEI",x:50,y:33},{p:"MEI",x:80,y:38},
+    {p:"ATA",x:50,y:14}
+  ]
+};
+var POS_ORDEM = ["GOL","LAT","ZAG","VOL","MEI","ATA"];
+
+/* faixa de camisas da landing */
+var FAIXA = [
+  [1,"Félix"],[1,"Fábio"],[3,"Thiago Silva"],[4,"C. Alberto"],[6,"Branco"],[6,"Marcelo"],
+  [5,"Assis"],[10,"Rivellino"],[10,"Conca"],[10,"Ganso"],[7,"Arias"],[9,"Fred"],[9,"Cano"],[9,"Washington"]
+];
+
+/* ============================================================
+   DRAFT — estado do jogo (em memória)
+   ============================================================ */
+var S = {
+  formation: "4-3-3",
+  team: [],
+  round: 0,
+  usedIds: {},
+  squad: null,
+  rolling: false,
+  carregado: false,
+  modo: "tricolor"
+};
+
+function resetGame(keepFormation){
+  var f = keepFormation ? S.formation : "4-3-3";
+  S.formation = f;
+  S.team = FORMATIONS[f].map(function(){ return null; });
+  S.round = 0;
+  S.usedIds = {};
+  S.squad = null;
+  S.rolling = false;
+  S.carregado = false;
+  S.modo = "tricolor";
+}
+
+function slotsLivresPos(){
+  var livres = {};
+  var slots = FORMATIONS[S.formation];
+  for (var i = 0; i < slots.length; i++) {
+    if (!S.team[i]) livres[slots[i].p] = true;
+  }
+  return livres;
+}
+
+function elegivel(jog){
+  if (S.usedIds[jog.id]) return false;
+  return !!slotsLivresPos()[jog.pos];
+}
+
+function escalar(jog){
+  var slots = FORMATIONS[S.formation];
+  for (var i = 0; i < slots.length; i++) {
+    if (slots[i].p === jog.pos && !S.team[i]) {
+      S.team[i] = jog;
+      S.usedIds[jog.id] = true;
+      S.round++;
+      return true;
+    }
+  }
+  return false;
+}
+
+function overall(team){
+  var soma = 0, n = 0;
+  for (var i = 0; i < team.length; i++) {
+    if (team[i]) { soma += team[i].rating; n++; }
+  }
+  return n ? Math.round(soma / n) : 0;
+}
+
+function sorteiaElenco(){
+  return ELENCOS[Math.floor(Math.random() * ELENCOS.length)];
+}
+
+/* ============================================================
+   SIMULAÇÃO — 3 jogos de grupo + 4 de mata-mata
+   modos: "tricolor" (clubes, final vs Flamengo histórico)
+          "copa2026" (seleções, final vs gigante mundial)
+   ============================================================ */
+function sorteiaN(pool, n){
+  var copia = pool.slice(), out = [];
+  for (var i = 0; i < n && copia.length; i++) {
+    out.push(copia.splice(Math.floor(Math.random() * copia.length), 1)[0]);
+  }
+  return out;
+}
+
+function jogaPartida(meuOvr, oppOvr, mataMata, ehFinal){
+  var diff = meuOvr - oppOvr;
+  var g1 = Math.round(1.5 + diff * 0.10 + (Math.random() * 2.6 - 1.2));
+  var g2 = Math.round(1.4 - diff * 0.08 + (Math.random() * 2.4 - 1.2));
+  g1 = Math.max(0, Math.min(6, g1));
+  g2 = Math.max(0, Math.min(6, g2));
+  if (mataMata && g1 === g2) {
+    var pMe = 0.5 + diff * 0.03;
+    if (Math.random() < Math.max(0.15, Math.min(0.85, pMe))) g1++; else g2++;
+  }
+  if (ehFinal && g1 > g2 && Math.random() < 0.55) { g1 = 4; g2 = 1; }
+  return [g1, g2];
+}
+
+function simulaCopa(meuOvr, modo){
+  var copa26 = modo === "copa2026";
+  var fases = ["Grupo · J1","Grupo · J2","Grupo · J3","Oitavas","Quartas","Semifinal","FINAL"];
+  var grupo = sorteiaN(copa26 ? GRUPO_2026 : GRUPO_POOL, 3);
+  var mata = sorteiaN(copa26 ? MATA_2026 : MATA_POOL, 3);
+  var poolFinal = copa26 ? FINAL_2026 : FLA_POOL;
+  var fla = poolFinal[Math.floor(Math.random() * poolFinal.length)];
+  var adversarios = grupo.concat(mata, [fla]);
+  var jogos = [], pts = 0, vivo = true, status = "campeao41";
+
+  for (var i = 0; i < 7; i++) {
+    var opp = adversarios[i];
+    var mataMata = i >= 3;
+    var ehFinal = i === 6;
+    if (!vivo) { jogos.push({fase:fases[i], opp:opp, skip:true}); continue; }
+    var placar = jogaPartida(meuOvr, opp[1], mataMata, ehFinal);
+    var g1 = placar[0], g2 = placar[1];
+    jogos.push({fase:fases[i], opp:opp, g1:g1, g2:g2, skip:false});
+    if (!mataMata) {
+      pts += g1 > g2 ? 3 : (g1 === g2 ? 1 : 0);
+      if (i === 2 && pts < 4) { vivo = false; status = "grupo"; }
+    } else if (g1 < g2) {
+      vivo = false;
+      status = ehFinal ? "vice" : "mata";
+    } else if (ehFinal) {
+      status = (g1 === 4 && g2 === 1) ? "campeao41" : "campeao";
+    }
+  }
+  return { jogos: jogos, status: status, pts: pts, fla: fla, modo: copa26 ? "copa2026" : "tricolor" };
+}
+
+/* ============================================================
+   SHARE CODE — base64 {f, t:[ids por slot]}
+   ============================================================ */
+function gerarCodigo(){
+  if (S.round < S.team.length) return null;
+  var ids = S.team.map(function(p){ return p.id; });
+  try { return btoa(JSON.stringify({ f: S.formation, t: ids })); }
+  catch (e) { return null; }
+}
+
+function lerCodigo(cod){
+  var obj;
+  try { obj = JSON.parse(atob(cod.trim())); }
+  catch (e) { return { erro: "Código inválido — não consegui decodificar." }; }
+  if (!obj || !FORMATIONS[obj.f] || !obj.t || obj.t.length !== FORMATIONS[obj.f].length) {
+    return { erro: "Código inválido — formato não reconhecido." };
+  }
+  var slots = FORMATIONS[obj.f], team = [], vistos = {};
+  for (var i = 0; i < obj.t.length; i++) {
+    var p = null;
+    for (var k = 0; k < DB.length; k++) {
+      if (DB[k].id === obj.t[i]) { p = DB[k]; break; }
+    }
+    if (!p || p.pos !== slots[i].p || vistos[p.id]) {
+      return { erro: "Código inválido — jogador não confere com a formação." };
+    }
+    vistos[p.id] = true;
+    team.push(p);
+  }
+  return { f: obj.f, team: team };
+}
+
+function salvarLocal(cod){
+  try { localStorage.setItem("4a1-ultimo", cod); } catch (e) {}
+}
+function lerLocal(){
+  try { return localStorage.getItem("4a1-ultimo") || ""; } catch (e) { return ""; }
+}
+
+/* ============================================================
+   UI — navegação, render e animações
+   ============================================================ */
+function $(id){ return document.getElementById(id); }
+var SCREENS = ["landing","draft","field","sim","share"];
+
+function mostraTela(nome){
+  for (var i = 0; i < SCREENS.length; i++) {
+    var el = $("screen-" + SCREENS[i]);
+    if (el) el.classList.toggle("hide", SCREENS[i] !== nome);
+  }
+  $("tela41").classList.add("hide");
+  window.scrollTo(0, 0);
+}
+
+/* --- landing: faixa de camisas --- */
+(function montaFaixa(){
+  var box = $("faixaCamisas");
+  for (var i = 0; i < FAIXA.length; i++) {
+    var d = document.createElement("div");
+    d.className = "camisa";
+    d.innerHTML = '<div class="num">' + FAIXA[i][0] + '</div><div class="nome">' + FAIXA[i][1] + "</div>";
+    box.appendChild(d);
+  }
+})();
+
+/* --- render genérico de campo --- */
+function renderCampo(campoId, ovId, comVagas){
+  var campo = $(campoId);
+  var antigos = campo.querySelectorAll(".chip");
+  for (var i = 0; i < antigos.length; i++) antigos[i].remove();
+  var slots = FORMATIONS[S.formation];
+  for (var k = 0; k < slots.length; k++) {
+    var chip = document.createElement("div");
+    chip.className = "chip";
+    chip.style.left = slots[k].x + "%";
+    chip.style.top = slots[k].y + "%";
+    var p = S.team[k];
+    if (p) {
+      chip.innerHTML = '<div class="camiseta">' + p.rating + '</div><div class="cnome">' + p.nome + "</div>";
+    } else if (comVagas) {
+      chip.innerHTML = '<div class="vazio">' + slots[k].p + "</div>";
+    } else {
+      continue;
+    }
+    campo.appendChild(chip);
+  }
+  var ov = overall(S.team);
+  $(ovId).textContent = S.round > 0 ? ov : "—";
+}
+
+/* --- draft: mini-diagramas de formação --- */
+function renderFormRow(){
+  var box = $("formRow");
+  box.innerHTML = "";
+  var nomes = ["4-3-3","4-4-2","3-5-2","4-2-3-1"];
+  for (var i = 0; i < nomes.length; i++) {
+    (function(f){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "form-btn" + (S.formation === f ? " ativa" : "");
+      b.disabled = S.round > 0;
+      var mini = '<span class="mini-campo">';
+      var slots = FORMATIONS[f];
+      for (var k = 0; k < slots.length; k++) {
+        mini += '<i style="left:' + slots[k].x + "%;top:" + slots[k].y + '%"></i>';
+      }
+      mini += "</span>";
+      b.innerHTML = mini + '<span class="rotulo">' + f + "</span>";
+      b.onclick = function(){
+        if (S.round > 0) return;
+        S.formation = f;
+        S.team = FORMATIONS[f].map(function(){ return null; });
+        renderFormRow();
+        renderCampo("campoDraft", "ovDraft", true);
+        renderPainelTime();
+      };
+      box.appendChild(b);
+    })(nomes[i]);
+  }
+}
+
+function flash(msg){
+  $("draftMsg").textContent = msg || "";
+}
+function atualizaRodada(){
+  var txt = "Rodada " + Math.min(S.round + 1, S.team.length) + " / " + S.team.length;
+  $("rodadaInfo").textContent = txt;
+  $("draftRodadaCab").textContent = "edição do dia · " + txt.toLowerCase();
+}
+
+/* --- painel direito: escalação atual --- */
+function renderPainelTime(){
+  var box = $("painelDir");
+  var slots = FORMATIONS[S.formation];
+  var html = '<h4>Sua escalação</h4><div class="jog-lista">';
+  for (var i = 0; i < slots.length; i++) {
+    var p = S.team[i];
+    if (p) {
+      html += '<div class="jog-card" style="cursor:default"><span class="pos">' + p.pos +
+        '</span><span class="nm">' + p.nome + "<small>Flu " + p.ano + "</small></span>" +
+        '<span class="rt">' + p.rating + "</span></div>";
+    } else {
+      html += '<div class="jog-card row-vazia" style="cursor:default"><span class="pos">' + slots[i].p +
+        '</span><span class="nm">vaga aberta</span><span class="rt">—</span></div>';
+    }
+  }
+  html += "</div>";
+  box.innerHTML = html;
+}
+
+/* --- painel direito: elenco sorteado --- */
+function renderPainelSorteio(elenco){
+  var box = $("painelDir");
+  box.innerHTML = "";
+  var cab = document.createElement("div");
+  cab.className = "lista-cab";
+  cab.innerHTML = '<div class="titulo-elenco">Fluminense ' + elenco.ano + " — " + elenco.apelido + "</div>" +
+    '<div class="conq">🏆 ' + elenco.conquista + "</div>" +
+    '<div class="dica">Escolha 1 jogador para uma vaga livre. Fora de posição = esmaecido.</div>';
+  box.appendChild(cab);
+
+  var lista = document.createElement("div");
+  lista.className = "jog-lista";
+  var ordenados = elenco.jogadores.slice().sort(function(a, b){
+    var pa = POS_ORDEM.indexOf(a.pos), pb = POS_ORDEM.indexOf(b.pos);
+    return pa !== pb ? pa - pb : b.rating - a.rating;
+  });
+  for (var k = 0; k < ordenados.length; k++) {
+    (function(j){
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "jog-card";
+      b.disabled = !elegivel(j);
+      b.innerHTML = '<span class="pos">' + j.pos + '</span><span class="nm">' + j.nome +
+        '</span><span class="rt">' + j.rating + "</span>";
+      b.onclick = function(){ escolher(j); };
+      lista.appendChild(b);
+    })(ordenados[k]);
+  }
+  box.appendChild(lista);
+}
+
+/* --- dado --- */
+function rolarDado(){
+  if (S.rolling || S.round >= S.team.length) return;
+  S.rolling = true;
+  flash("Rolando o dado...");
+  var dado = $("dado");
+  dado.classList.add("girando");
+  $("btnRolar").disabled = true;
+
+  setTimeout(function(){
+    dado.classList.remove("girando");
+    var elenco = sorteiaElenco();
+    var faceRots = [
+      "rotateX(-12deg) rotateY(12deg)", "rotateX(-12deg) rotateY(-78deg)",
+      "rotateX(-12deg) rotateY(192deg)", "rotateX(-12deg) rotateY(102deg)",
+      "rotateX(-102deg) rotateY(0deg)", "rotateX(78deg) rotateY(0deg)"
+    ];
+    dado.style.transform = faceRots[elenco.idx % 6];
+    S.rolling = false;
+    $("btnRolar").disabled = false;
+    setTimeout(function(){ mostraSorteio(elenco); }, 420);
+  }, 1150);
+}
+
+function mostraSorteio(elenco){
+  var temElegivel = false;
+  for (var i = 0; i < elenco.jogadores.length; i++) {
+    if (elegivel(elenco.jogadores[i])) { temElegivel = true; break; }
+  }
+  if (!temElegivel) {
+    flash("Nenhum jogador do " + elenco.ano + " encaixa nas vagas livres — novo sorteio!");
+    setTimeout(rolarDado, 900);
+    return;
+  }
+  S.squad = elenco;
+  flash("Saiu o Flu de " + elenco.ano + ". Escolha no painel ao lado.");
+  renderPainelSorteio(elenco);
+}
+
+function escolher(jog){
+  if (!escalar(jog)) return;
+  S.squad = null;
+  renderCampo("campoDraft", "ovDraft", true);
+  atualizaRodada();
+  if (S.round >= S.team.length) {
+    var cod = gerarCodigo();
+    if (cod) salvarLocal(cod);
+    abrirCampo(false);
+  } else {
+    renderPainelTime();
+    flash("Boa! " + jog.nome + " escalado. Role o dado de novo.");
+  }
+}
+
+/* --- campo final --- */
+function abrirCampo(deCodigo){
+  mostraTela("field");
+  $("fieldTitulo").textContent = deCodigo ? "Time do seu amigo" : "Seu Flu dos sonhos";
+  $("fieldAviso").textContent = "";
+  var campo = $("campo");
+  var fixos = campo.querySelectorAll(".chip");
+  for (var i = 0; i < fixos.length; i++) fixos[i].remove();
+  var slots = FORMATIONS[S.formation];
+  for (var k = 0; k < slots.length; k++) {
+    var p = S.team[k];
+    if (!p) continue;
+    var chip = document.createElement("div");
+    chip.className = "chip";
+    chip.style.left = slots[k].x + "%";
+    chip.style.top = slots[k].y + "%";
+    chip.innerHTML = '<div class="camiseta">' + p.rating + '</div><div class="cnome">' + p.nome + "</div>";
+    campo.appendChild(chip);
+  }
+  $("ovNum").textContent = overall(S.team);
+}
+
+/* --- simulação (render) --- */
+function iniciarSimulacao(modo){
+  if (modo) S.modo = modo;
+  if (!S.modo) S.modo = "tricolor";
+  mostraTela("sim");
+  $("simTitulo").textContent = S.modo === "copa2026" ? "Copa do Mundo 2026" : "Copa Tricolor dos Sonhos";
+  var meuOvr = overall(S.team);
+  var res = simulaCopa(meuOvr, S.modo);
+  var lista = $("simLista");
+  lista.innerHTML = "";
+  var box = $("simResultado");
+  box.classList.add("hide");
+  box.innerHTML = "";
+
+  var rows = [];
+  for (var i = 0; i < res.jogos.length; i++) {
+    var j = res.jogos[i];
+    var row = document.createElement("div");
+    var placar, classe = "";
+    if (j.skip) { placar = "—"; }
+    else {
+      placar = j.g1 + " × " + j.g2;
+      if (j.g1 < j.g2) classe = " derrota";
+    }
+    row.className = "simrow" + classe;
+    row.innerHTML = '<span class="fase">' + j.fase + '</span>' +
+      '<span class="times">Fluminense × ' + j.opp[0] +
+      '<small>overall ' + meuOvr + " × " + j.opp[1] + "</small></span>" +
+      '<span class="golz">' + placar + "</span>";
+    lista.appendChild(row);
+    rows.push(row);
+  }
+
+  var t = 0;
+  for (var k = 0; k < rows.length; k++) {
+    (function(row, idx){
+      setTimeout(function(){ row.classList.add("show"); }, 600 + idx * 850);
+    })(rows[k], k);
+    t = 600 + k * 850;
+  }
+  setTimeout(function(){ resultadoFinal(res); }, t + 1000);
+}
+
+function resultadoFinal(res){
+  var box = $("simResultado");
+  if (res.status === "campeao41") {
+    abrirTela41(res);
+    return;
+  }
+  var copa26 = res.modo === "copa2026";
+  var h = "", p = "";
+  if (res.status === "grupo") {
+    h = "Eliminado na fase de grupos";
+    p = "Só " + res.pts + " ponto(s) em 3 jogos. A arquibancada merece mais — role o dado de novo.";
+  } else if (res.status === "mata") {
+    h = "Caímos no mata-mata";
+    p = copa26
+      ? "O mundo fica para a próxima. Ajuste o time e volte para a Copa de 2026."
+      : "A copa dos sonhos parou antes da decisão. Ajuste o time e tente outra vez.";
+  } else if (res.status === "vice") {
+    h = "Vice — dói, mas levanta";
+    p = copa26
+      ? "Perdemos a final da Copa de 2026 para " + res.fla[0] + ". Falta pouco para o mundo ser tricolor."
+      : "Perdemos a final para o " + res.fla[0] + ". 2008 também doeu... e 2023 chegou.";
+  } else {
+    h = copa26 ? "Campeão do mundo! Mas não foi 4 a 1..." : "Campeão! Mas não foi 4 a 1...";
+    p = "Você venceu " + res.fla[0] + " na final — só que a noite histórica pede exatamente 4 a 1. Simule de novo!";
+  }
+  box.innerHTML = "<h3>" + h + "</h3><p>" + p + "</p>" +
+    '<div class="cta-row">' +
+    '<button class="btn btn-verde btn-mini" type="button" onclick="iniciarSimulacao()">Simular de novo</button>' +
+    '<button class="btn btn-grena btn-mini" type="button" onclick="abrirCampo(false)">Ver o time</button>' +
+    "</div>";
+  box.classList.remove("hide");
+}
+
+/* --- tela 4 a 1 + confete --- */
+function abrirTela41(res){
+  var tela = $("tela41");
+  var txt;
+  if (res.modo === "copa2026") {
+    txt = "Seu Flu dos sonhos (overall " + overall(S.team) + ") fez 4 a 1 em " + res.fla[0] +
+      " na final da Copa de 2026. O mundo é tricolor.";
+  } else {
+    txt = "Seu Flu dos sonhos (overall " + overall(S.team) + ") atropelou o " + res.fla[0] +
+      " na final. Maracanã em festa, três cores no céu.";
+  }
+  $("tela41Sub").textContent = txt;
+  tela.classList.remove("hide");
+  soltarConfete(tela);
+}
+
+function soltarConfete(tela){
+  var velhos = tela.querySelectorAll(".confete");
+  for (var i = 0; i < velhos.length; i++) velhos[i].remove();
+  var cores = ["#006341", "#7A1525", "#FFFDF4", "#C9A227"];
+  for (var k = 0; k < 130; k++) {
+    var c = document.createElement("div");
+    c.className = "confete";
+    c.style.left = (Math.random() * 100) + "vw";
+    c.style.background = cores[k % cores.length];
+    c.style.animationDuration = (2.4 + Math.random() * 2.6) + "s";
+    c.style.animationDelay = (Math.random() * 1.8) + "s";
+    c.style.width = (6 + Math.random() * 7) + "px";
+    c.style.height = (10 + Math.random() * 10) + "px";
+    tela.appendChild(c);
+  }
+}
+
+/* --- share --- */
+function copiarTexto(txt, avisoEl){
+  function ok(){ avisoEl.textContent = "Código copiado! Manda no grupo do Flu."; }
+  function falha(){ avisoEl.textContent = "Não consegui copiar — selecione o texto e copie manualmente."; }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(ok, falha);
+  } else { falha(); }
+}
+
+function abrirShare(){
+  mostraTela("share");
+  var cod = gerarCodigo() || lerLocal();
+  $("meuCodigo").value = cod || "";
+  $("shareAviso1").textContent = "";
+  $("shareAviso2").textContent = "";
+}
+
+/* --- eventos --- */
+function novoDraft(){
+  resetGame(false);
+  mostraTela("draft");
+  renderFormRow();
+  renderCampo("campoDraft", "ovDraft", true);
+  renderPainelTime();
+  atualizaRodada();
+  flash("Escolha a formação e role o dado — 11 rodadas até o time completo.");
+  $("dado").style.transform = "rotateX(-18deg) rotateY(24deg)";
+}
+
+function tentarSimular(modo){
+  if (S.round < S.team.length) {
+    $("fieldAviso").textContent = "Complete os 11 antes de simular.";
+    return;
+  }
+  iniciarSimulacao(modo);
+}
+
+$("btnJogar").onclick = novoDraft;
+$("btnIrDraft").onclick = novoDraft;
+$("btnAmigos").onclick = abrirShare;
+$("btnRolar").onclick = rolarDado;
+$("btnSimular").onclick = function(){ tentarSimular("tricolor"); };
+$("btnSimular26").onclick = function(){ tentarSimular("copa2026"); };
+$("btnCopiar").onclick = function(){
+  var cod = gerarCodigo();
+  if (!cod) { $("fieldAviso").textContent = "Complete os 11 para gerar o código."; return; }
+  salvarLocal(cod);
+  copiarTexto(cod, $("fieldAviso"));
+};
+$("btnCopiar2").onclick = function(){
+  var cod = $("meuCodigo").value;
+  if (!cod) { $("shareAviso1").textContent = "Monte um time primeiro."; return; }
+  copiarTexto(cod, $("shareAviso1"));
+};
+$("btnCarregar").onclick = function(){
+  var r = lerCodigo($("codigoEntrada").value || "");
+  if (r.erro) { $("shareAviso2").textContent = r.erro; return; }
+  S.formation = r.f;
+  S.team = r.team.slice();
+  S.round = S.team.length;
+  S.usedIds = {};
+  for (var i = 0; i < S.team.length; i++) S.usedIds[S.team[i].id] = true;
+  S.carregado = true;
+  abrirCampo(true);
+};
+$("btn41Denovo").onclick = function(){ novoDraft(); };
+$("btn41Share").onclick = function(){ abrirShare(); };
+$("linkAval").onclick = function(ev){
+  ev.preventDefault();
+  alert("Avaliação é resenha de arquibancada: discorde, monte o seu time e prove no 4 a 1.");
+};
+
+var botoesVoltar = document.querySelectorAll("[data-volta]");
+for (var bi = 0; bi < botoesVoltar.length; bi++) {
+  (function(b){
+    b.onclick = function(){
+      var alvo = b.getAttribute("data-volta");
+      if (alvo === "draft-novo") { novoDraft(); return; }
+      if (alvo === "field") { abrirCampo(S.carregado); return; }
+      mostraTela(alvo);
+    };
+  })(botoesVoltar[bi]);
+}
+
+/* menus do topo */
+function toggleMenu(id){
+  var m = $(id);
+  var aberto = !m.classList.contains("hide");
+  $("menuAjustes").classList.add("hide");
+  $("menuPerfil").classList.add("hide");
+  if (!aberto) m.classList.remove("hide");
+}
+$("btnAjustes").onclick = function(ev){ ev.stopPropagation(); toggleMenu("menuAjustes"); };
+$("btnPerfil").onclick = function(ev){ ev.stopPropagation(); toggleMenu("menuPerfil"); };
+document.addEventListener("click", function(){
+  $("menuAjustes").classList.add("hide");
+  $("menuPerfil").classList.add("hide");
+});
+$("mReiniciar").onclick = function(){ resetGame(false); mostraTela("landing"); };
+$("mSobre").onclick = function(){
+  alert("4a1 — Quatro a Um\nVersão tricolor do viral 7a0.\n12 elencos históricos do Fluminense, " + DB.length + " jogadores.\nMonte, simule e busque o 4 a 1 — na Copa Tricolor ou na Copa de 2026.");
+};
+$("mMeuCodigo").onclick = function(){ abrirShare(); };
+
+mostraTela("landing");
+</script>
+</body>
+</html>
