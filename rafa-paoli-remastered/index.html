@@ -1,0 +1,2386 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RP Shooter">
+<meta name="theme-color" content="#05010f">
+<meta name="description" content="Rafa Paoli's Shooter — Remastered. Shmup espacial neon. Tribute to Marcelo — AI Professor.">
+<title>Rafa Paoli's Shooter — Remastered</title>
+<link rel="manifest" id="manifestLink">
+<link rel="apple-touch-icon" id="appleIcon">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   ESTILO — só o necessário: o jogo inteiro é desenhado no canvas
+   (variáveis CSS sempre com hífens normais: --nome)
+   ========================================================= */
+:root{
+  --bg:#05010f;
+  --neon-pink:#ff2bd6;
+  --neon-cyan:#22f3ff;
+}
+html,body{
+  margin:0;padding:0;width:100%;height:100%;
+  background:var(--bg);overflow:hidden;
+  touch-action:none;overscroll-behavior:none;
+  -webkit-user-select:none;user-select:none;
+  -webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;
+}
+#game{position:absolute;display:block;left:0;top:0;outline:none}
+#safe{position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#noscript{color:var(--neon-cyan);font-family:monospace;padding:20px}
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<div id="safe"></div>
+<noscript><div id="noscript">Ative o JavaScript para jogar Rafa Paoli's Shooter — Remastered.</div></noscript>
+<script>
+'use strict';
+/* =====================================================================
+   RAFA PAOLI'S SHOOTER — REMASTERED
+   Tribute to Marcelo — AI Professor
+   ---------------------------------------------------------------------
+   FASE 1: estrutura, motor, controles, nave, tiros, 5 inimigos,
+           HUD, menu principal, configurações, save (IndexedDB),
+           áudio procedural básico, efeitos (shake, hit-stop, etc.)
+   Organização (objetos/módulos):
+     CFG, C (cores), U (utilidades), Pool (object pooling)
+     View (canvas 1920x1080 / 1080x1920 com letterbox)
+     Save (IndexedDB), AudioSys + Music (Web Audio)
+     Input (teclado, gamepad, toque), Sprites (desenho por código)
+     Background (parallax 4 camadas), FX (partículas e efeitos)
+     WEAPONS, Player, ENEMY_TYPES, Enemies, Bullets, Pickups
+     Director (ondas), HUD, Menu/Screens, Loader, Game, Main loop
+   ===================================================================== */
+
+/* ============================ CONFIGURAÇÃO ============================ */
+const CFG = {
+  VERSION: '1.0 · FASE 1',
+  STEP: 1 / 60,           // passo fixo do game loop (60 FPS lógicos)
+  MAX_STEPS: 5,           // máximo de passos por frame (evita "espiral da morte")
+  DIFFICULTY: {
+    easy:   { key:'easy',   name:'FÁCIL',   hp:0.7,  bullet:0.75, fire:0.6,  lives:5, score:0.75, color:'#3dff8a', desc:'Inimigos frágeis, 5 vidas. Ideal para aprender.' },
+    normal: { key:'normal', name:'NORMAL',  hp:1.0,  bullet:1.0,  fire:1.0,  lives:3, score:1.0,  color:'#22f3ff', desc:'A experiência clássica do Rafa Paoli.' },
+    hard:   { key:'hard',   name:'DIFÍCIL', hp:1.35, bullet:1.2,  fire:1.35, lives:3, score:1.5,  color:'#ffb020', desc:'Mais tiros, mais rápidos. Perde nível de arma ao morrer.' },
+    insane: { key:'insane', name:'INSANO',  hp:1.8,  bullet:1.4,  fire:1.8,  lives:1, score:2.5,  color:'#ff2b4e', desc:'Uma vida. Sem piedade. Pontos x2.5.' }
+  }
+};
+
+/* Paleta neon / synthwave */
+const C = {
+  bg:'#05010f', pink:'#ff2bd6', cyan:'#22f3ff', purple:'#8a2bff', blue:'#2b6bff',
+  yellow:'#ffe14d', orange:'#ff8a1f', red:'#ff2b4e', green:'#3dff8a', white:'#ffffff',
+  gold:'#ffc83d', gray:'#6b6585', dark:'#120827'
+};
+const F1 = "'Press Start 2P', 'Courier New', monospace"; // fonte arcade
+const F2 = "'Orbitron', 'Arial Black', sans-serif";      // fonte futurista
+
+/* ============================ UTILIDADES ============================ */
+const U = {
+  rand: (a, b) => a + Math.random() * (b - a),
+  randi: (a, b) => Math.floor(a + Math.random() * (b - a + 1)),
+  clamp: (v, a, b) => (v < a ? a : v > b ? b : v),
+  lerp: (a, b, t) => a + (b - a) * t,
+  pick: arr => arr[Math.floor(Math.random() * arr.length)],
+  dist2: (ax, ay, bx, by) => { const dx = ax - bx, dy = ay - by; return dx * dx + dy * dy; },
+  angDiff: (a, b) => { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; },
+  fmt: n => Math.floor(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.'),
+  time: s => { s = Math.floor(s); const m = Math.floor(s / 60); return String(m).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); },
+  ease: t => 1 - Math.pow(1 - t, 3),
+  // gerador pseudoaleatório com semente (será usado no Daily Challenge)
+  seeded(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+};
+
+/* Desenha texto com alinhamento e brilho opcional */
+function txt(ctx, s, x, y, size, color, align = 'left', font = F1, glow = 0, base = 'alphabetic') {
+  ctx.font = size + 'px ' + font;
+  ctx.textAlign = align;
+  ctx.textBaseline = base;
+  ctx.fillStyle = color;
+  if (glow && Save.data.settings.particles > 0) { ctx.shadowColor = color; ctx.shadowBlur = glow; }
+  ctx.fillText(s, x, y);
+  if (glow) ctx.shadowBlur = 0;
+}
+/* Retângulo arredondado */
+function rrect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y); ctx.closePath();
+}
+
+/* ============================ OBJECT POOLING ============================
+   Reaproveita objetos para evitar coleta de lixo durante o jogo.
+   spawn() pega um objeto livre; marcar .active=false e chamar sweep()
+   devolve o objeto para a lista de livres. */
+class Pool {
+  constructor(create, size) {
+    this.create = create; this.list = []; this.free = [];
+    for (let i = 0; i < size; i++) this.free.push(create());
+  }
+  spawn() {
+    const o = this.free.length ? this.free.pop() : this.create();
+    o.active = true; this.list.push(o); return o;
+  }
+  sweep() {
+    const l = this.list; let j = 0;
+    for (let i = 0; i < l.length; i++) { const o = l[i]; if (o.active) l[j++] = o; else this.free.push(o); }
+    l.length = j;
+  }
+  clear() { for (const o of this.list) { o.active = false; this.free.push(o); } this.list.length = 0; }
+}
+
+/* ============================ VIEW / TELA ============================
+   Resolução lógica 1920x1080 (paisagem) ou 1080x1920 (retrato),
+   escalada para caber na tela com letterbox. */
+const View = {
+  W: 1920, H: 1080, portrait: false, canvas: null, ctx: null, ready: false, probe: null, safe: { l: 0, r: 0, t: 0, b: 0 },
+  init() {
+    this.canvas = document.getElementById('game');
+    this.ctx = this.canvas.getContext('2d', { alpha: false });
+    this.probe = document.getElementById('safe');
+    const r = () => this.resize();
+    window.addEventListener('resize', r);
+    window.addEventListener('orientationchange', () => setTimeout(r, 250));
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', r);
+    this.resize();
+  },
+  resize() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const portrait = vh > vw * 1.05;
+    // lado curto fixo em 1080; o lado longo acompanha a tela (1920 por padrão,
+    // estendido até 2340 em telas alongadas como iPhone) — o resto vira letterbox
+    const aspect = portrait ? vh / vw : vw / vh;
+    const long = Math.round(U.clamp(1080 * aspect, 1440, 2340));
+    const W = portrait ? 1080 : long, H = portrait ? long : 1080;
+    const changed = !this.ready || W !== this.W || H !== this.H;
+    this.W = W; this.H = H; this.portrait = portrait;
+    if (this.canvas.width !== W) this.canvas.width = W;
+    if (this.canvas.height !== H) this.canvas.height = H;
+    const s = Math.min(vw / W, vh / H);
+    const cw = Math.round(W * s), ch = Math.round(H * s);
+    const st = this.canvas.style;
+    st.width = cw + 'px'; st.height = ch + 'px';
+    const ox = Math.round((vw - cw) / 2), oy = Math.round((vh - ch) / 2);
+    st.left = ox + 'px'; st.top = oy + 'px';
+    // áreas seguras (notch / barra do iPhone) convertidas para unidades lógicas
+    const cs = getComputedStyle(this.probe);
+    const inset = k => Math.max(0, parseFloat(cs[k]) || 0);
+    this.safe = {
+      l: Math.max(0, inset('paddingLeft') - ox) / s, r: Math.max(0, inset('paddingRight') - ox) / s,
+      t: Math.max(0, inset('paddingTop') - oy) / s, b: Math.max(0, inset('paddingBottom') - oy) / s
+    };
+    this.ready = true;
+    if (changed && Background.ready) { Background.build(); Game.onResize(); }
+  },
+  // converte coordenadas da tela (px CSS) para coordenadas lógicas
+  toLogical(cx, cy) {
+    const r = this.canvas.getBoundingClientRect();
+    return { x: (cx - r.left) / r.width * this.W, y: (cy - r.top) / r.height * this.H };
+  }
+};
+
+/* ============================ SAVE (IndexedDB) ============================
+   Guarda configurações, recordes, moedas e estatísticas.
+   Se o IndexedDB falhar (modo privado), cai para localStorage. */
+const Save = {
+  DB: 'rafaPaoliRemastered', STORE: 'save', KEY: 'main',
+  db: null, timer: 0,
+  defaults() {
+    return {
+      version: 1,
+      name: 'RAFA',
+      coins: 0,
+      settings: { vol: 80, music: 60, sfx: 80, particles: 2, shake: 1, autofire: 1, keys: 0 },
+      records: { arcade: [] },        // top 10 por modo
+      stats: { kills: 0, games: 0, time: 0, bestCombo: 0, shots: 0, deaths: 0 },
+      unlocked: { weapons: ['laser'] } // expandido nas próximas fases
+    };
+  },
+  data: null,
+  merge(def, src) {
+    for (const k in src) {
+      if (src[k] && typeof src[k] === 'object' && !Array.isArray(src[k]) && def[k] && typeof def[k] === 'object') this.merge(def[k], src[k]);
+      else def[k] = src[k];
+    }
+    return def;
+  },
+  init() {
+    this.data = this.defaults();
+    return new Promise(resolve => {
+      const fallback = () => {
+        try { const s = localStorage.getItem(this.DB); if (s) this.merge(this.data, JSON.parse(s)); } catch (e) {}
+        resolve();
+      };
+      try {
+        if (!window.indexedDB) return fallback();
+        const req = indexedDB.open(this.DB, 1);
+        req.onupgradeneeded = () => req.result.createObjectStore(this.STORE);
+        req.onerror = fallback;
+        req.onsuccess = () => {
+          this.db = req.result;
+          try {
+            const tx = this.db.transaction(this.STORE, 'readonly');
+            const g = tx.objectStore(this.STORE).get(this.KEY);
+            g.onsuccess = () => { if (g.result) this.merge(this.data, g.result); resolve(); };
+            g.onerror = fallback;
+          } catch (e) { fallback(); }
+        };
+      } catch (e) { fallback(); }
+    });
+  },
+  // grava com atraso (agrupa várias alterações seguidas)
+  save() {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => this.flush(), 300);
+  },
+  flush() {
+    const copy = JSON.parse(JSON.stringify(this.data));
+    try {
+      if (this.db) {
+        const tx = this.db.transaction(this.STORE, 'readwrite');
+        tx.objectStore(this.STORE).put(copy, this.KEY);
+      } else localStorage.setItem(this.DB, JSON.stringify(copy));
+    } catch (e) { try { localStorage.setItem(this.DB, JSON.stringify(copy)); } catch (e2) {} }
+  },
+  // registra uma pontuação no ranking do modo; retorna a posição (0 = recorde)
+  addRecord(mode, entry) {
+    const list = this.data.records[mode] || (this.data.records[mode] = []);
+    list.push(entry);
+    list.sort((a, b) => b.score - a.score);
+    list.length = Math.min(list.length, 10);
+    this.save();
+    return list.indexOf(entry);
+  },
+  best(mode) { const l = this.data.records[mode]; return l && l.length ? l[0].score : 0; }
+};
+
+/* ============================ ÁUDIO (Web Audio API) ============================
+   Todos os sons são sintetizados: nenhum arquivo externo. */
+const AudioSys = {
+  ctx: null, master: null, musicBus: null, sfxBus: null, noiseBuf: null, last: {},
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      this.ctx = new AC();
+      const comp = this.ctx.createDynamicsCompressor();
+      comp.threshold.value = -14; comp.ratio.value = 4;
+      comp.connect(this.ctx.destination);
+      this.master = this.ctx.createGain(); this.master.connect(comp);
+      this.musicBus = this.ctx.createGain(); this.musicBus.connect(this.master);
+      this.sfxBus = this.ctx.createGain(); this.sfxBus.connect(this.master);
+      // buffer de ruído branco reutilizável
+      const len = this.ctx.sampleRate;
+      this.noiseBuf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const d = this.noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this.applyVolumes();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  applyVolumes() {
+    if (!this.ctx) return;
+    const s = Save.data.settings;
+    this.master.gain.value = s.vol / 100;
+    this.musicBus.gain.value = (s.music / 100) * 0.55;
+    this.sfxBus.gain.value = s.sfx / 100;
+  },
+  mtof: m => 440 * Math.pow(2, (m - 69) / 12),
+  // oscilador com envelope e glissando
+  tone(type, f0, f1, dur, vol, t, dest) {
+    const c = this.ctx; if (!c) return;
+    t = t || c.currentTime;
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t);
+    if (f1 && f1 !== f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || this.sfxBus);
+    o.start(t); o.stop(t + dur + 0.02);
+  },
+  // ruído filtrado (explosões, caixa, chimbal)
+  noise(dur, vol, f0, f1, type, t, dest, q) {
+    const c = this.ctx; if (!c) return;
+    t = t || c.currentTime;
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = c.createBiquadFilter(); f.type = type || 'lowpass'; f.Q.value = q || 1;
+    f.frequency.setValueAtTime(f0, t);
+    if (f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+    const g = c.createGain();
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(dest || this.sfxBus);
+    s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02);
+  },
+  // limita repetição de um mesmo efeito (ms)
+  throttle(name, ms) {
+    const now = performance.now();
+    if (this.last[name] && now - this.last[name] < ms) return false;
+    this.last[name] = now; return true;
+  },
+  sfx(name, a) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    switch (name) {
+      case 'shoot': if (!this.throttle(name, 55)) return;
+        this.tone('square', 1100, 520, 0.06, 0.035); break;
+      case 'hit': if (!this.throttle(name, 35)) return;
+        this.tone('triangle', 320, 140, 0.05, 0.06); break;
+      case 'block': if (!this.throttle(name, 60)) return;
+        this.tone('sine', 1500, 900, 0.07, 0.05); break;
+      case 'explode': { if (!this.throttle(name, 40)) return;
+        const s = a || 1;
+        this.noise(0.25 + 0.2 * s, 0.32 * Math.min(1.4, s), 1600, 90, 'lowpass');
+        this.tone('sine', 140, 38, 0.3 * s, 0.28); break; }
+      case 'coin': if (!this.throttle(name, 45)) return;
+        this.tone('square', 1320, 1320, 0.05, 0.03); this.tone('square', 1760, 1760, 0.08, 0.03, t + 0.05); break;
+      case 'powerup':
+        this.tone('sawtooth', 300, 1200, 0.25, 0.06);
+        [660, 880, 1320].forEach((f, i) => this.tone('square', f, f, 0.08, 0.04, t + 0.08 * i)); break;
+      case 'hurt':
+        this.tone('sawtooth', 320, 50, 0.45, 0.14); this.noise(0.4, 0.3, 2400, 200, 'lowpass'); break;
+      case 'shield': this.tone('sine', 900, 300, 0.3, 0.12); this.noise(0.2, 0.15, 4000, 800, 'bandpass'); break;
+      case 'bomb':
+        this.noise(1.3, 0.55, 4000, 50, 'lowpass'); this.tone('sine', 90, 25, 1.1, 0.45);
+        this.tone('sawtooth', 600, 60, 0.6, 0.08); break;
+      case 'levelup': [523, 659, 784, 1046, 1318].forEach((f, i) => this.tone('square', f, f, 0.12, 0.05, t + i * 0.07)); break;
+      case 'overdrive': this.tone('sawtooth', 200, 1600, 0.5, 0.09); this.tone('square', 100, 800, 0.5, 0.06); break;
+      case 'charge': if (!this.throttle(name, 120)) return; this.tone('sine', 400, 1100, 0.35, 0.035); break;
+      case 'wave': [392, 523, 659, 784].forEach((f, i) => this.tone('triangle', f, f, 0.18, 0.07, t + i * 0.09)); break;
+      case 'move': this.tone('square', 640, 640, 0.035, 0.03); break;
+      case 'select': this.tone('square', 880, 1320, 0.09, 0.05); break;
+      case 'back': this.tone('square', 520, 330, 0.08, 0.04); break;
+      case 'denied': this.tone('square', 180, 140, 0.15, 0.05); break;
+      case 'gameover': [392, 330, 262, 196].forEach((f, i) => this.tone('triangle', f, f * 0.98, 0.35, 0.09, t + i * 0.22)); break;
+      case 'start': this.tone('sawtooth', 110, 880, 0.6, 0.07); this.noise(0.6, 0.12, 200, 6000, 'bandpass'); break;
+    }
+  }
+};
+
+/* Trilha procedural synthwave: baixo, arpejo, pad e bateria sintetizados.
+   Nas próximas fases cada mundo terá sua própria trilha. */
+const Music = {
+  tracks: {
+    menu: { bpm: 92, prog: [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]], arp: 2, drums: 1 },
+    game: { bpm: 132, prog: [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]], arp: 1, drums: 2 }
+  },
+  cur: null, name: '', step: 0, next: 0, timer: null,
+  play(name) {
+    if (!AudioSys.ctx) return;
+    if (this.name === name && this.timer) return;
+    this.name = name; this.cur = this.tracks[name]; this.step = 0;
+    this.next = AudioSys.ctx.currentTime + 0.08;
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 25);
+  },
+  stop() { clearInterval(this.timer); this.timer = null; this.name = ''; },
+  tick() {
+    const c = AudioSys.ctx; if (!c || !this.cur || c.state !== 'running') return;
+    const sixteenth = 60 / this.cur.bpm / 4;
+    while (this.next < c.currentTime + 0.12) {
+      this.schedule(this.step, this.next);
+      this.next += sixteenth; this.step++;
+    }
+  },
+  schedule(s, t) {
+    const A = AudioSys, tr = this.cur, bus = A.musicBus, i = s % 16;
+    const chord = tr.prog[Math.floor(s / 16) % tr.prog.length];
+    const len = 60 / tr.bpm / 4;
+    // pad no início de cada compasso
+    if (i === 0) chord.forEach(m => A.tone('triangle', A.mtof(m), A.mtof(m), len * 15, 0.035, t, bus));
+    // baixo em colcheias
+    if (i % 2 === 0) A.tone('sawtooth', A.mtof(chord[0] - 24), A.mtof(chord[0] - 24), len * 1.6, 0.06, t, bus);
+    // arpejo
+    if (i % tr.arp === 0) {
+      const n = chord[(i / tr.arp) % 3 | 0] + (i >= 8 ? 24 : 12);
+      A.tone('square', A.mtof(n), A.mtof(n), len * 0.9, 0.018, t, bus);
+    }
+    // bateria
+    if (tr.drums) {
+      if (i % 4 === 0) A.tone('sine', 150, 40, 0.18, 0.22, t, bus);              // bumbo
+      if (i % 8 === 4) A.noise(0.14, 0.12, 1800, 900, 'bandpass', t, bus, 0.8);  // caixa
+      if (tr.drums > 1 && i % 2 === 1) A.noise(0.03, 0.05, 8000, 0, 'highpass', t, bus); // chimbal
+    }
+  }
+};
+
+/* ============================ ENTRADA (teclado, gamepad, toque) ============================ */
+const Input = {
+  keyCount: {}, hits: {}, pad: {}, padPrev: {}, padX: 0, padY: 0,
+  touchMode: false, pointers: new Map(), move: null, touchBtn: {},
+  ACTIONS: ['up', 'down', 'left', 'right', 'fire', 'special', 'ability', 'pause', 'confirm', 'back'],
+  // mapeia uma tecla para ações conforme o esquema escolhido
+  actionsFor(code) {
+    const wasd = Save.data.settings.keys === 1;
+    switch (code) {
+      case 'ArrowUp': return ['up'];
+      case 'ArrowDown': return ['down'];
+      case 'ArrowLeft': return ['left'];
+      case 'ArrowRight': return ['right'];
+      case 'Space': return ['fire', 'confirm'];
+      case 'Enter': case 'NumpadEnter': return ['confirm'];
+      case 'Escape': return ['pause', 'back'];
+      case 'Backspace': return ['back'];
+      case 'KeyP': return ['pause'];
+      case 'KeyZ': case 'KeyJ': return ['fire'];
+      case 'KeyX': case 'KeyK': case 'ShiftLeft': case 'ShiftRight': return ['special'];
+      case 'KeyC': case 'KeyL': return ['ability'];
+      case 'KeyW': return wasd ? ['up'] : [];
+      case 'KeyA': return wasd ? ['left'] : ['special'];   // clássico: A = especial
+      case 'KeyS': return wasd ? ['down'] : ['ability'];   // clássico: S = habilidade
+      case 'KeyD': return wasd ? ['right'] : [];
+      case 'KeyQ': return wasd ? ['special'] : [];
+      case 'KeyE': return wasd ? ['ability'] : [];
+    }
+    return [];
+  },
+  init() {
+    window.addEventListener('keydown', e => {
+      const acts = this.actionsFor(e.code);
+      if (acts.length || e.code === 'Tab') e.preventDefault();
+      AudioSys.unlock();
+      this.touchMode = false;
+      if (e.repeat) return;
+      for (const a of acts) { this.keyCount[a] = (this.keyCount[a] || 0) + 1; this.hits[a] = true; }
+      this.anyHit = true;
+    });
+    window.addEventListener('keyup', e => {
+      for (const a of this.actionsFor(e.code)) this.keyCount[a] = Math.max(0, (this.keyCount[a] || 0) - 1);
+    });
+    window.addEventListener('blur', () => { this.keyCount = {}; this.pointers.clear(); this.move = null; this.touchBtn = {}; });
+    const cv = View.canvas;
+    cv.addEventListener('pointerdown', e => this.pDown(e));
+    cv.addEventListener('pointermove', e => this.pMove(e));
+    cv.addEventListener('pointerup', e => this.pUp(e));
+    cv.addEventListener('pointercancel', e => this.pUp(e));
+    cv.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('gesturestart', e => e.preventDefault()); // bloqueia zoom no iOS
+    // iOS só libera o áudio em alguns tipos de gesto: tenta em todos
+    for (const ev of ['touchend', 'click', 'mousedown']) window.addEventListener(ev, () => AudioSys.unlock(), { passive: true });
+  },
+  down(a) { return (this.keyCount[a] > 0) || !!this.pad[a] || !!this.touchBtn[a]; },
+  hit(a) { return !!this.hits[a]; },
+  endStep() { this.hits = {}; this.anyHit = false; },
+  // lê o gamepad (Gamepad API) a cada passo
+  pollPad() {
+    if (!navigator.getGamepads) return;
+    let gp = null;
+    const pads = navigator.getGamepads();
+    for (const p of pads) if (p && p.connected) { gp = p; break; }
+    const st = {};
+    this.padX = 0; this.padY = 0;
+    if (gp) {
+      const b = i => gp.buttons[i] && gp.buttons[i].pressed;
+      const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
+      if (Math.hypot(ax, ay) > 0.2) { this.padX = ax; this.padY = ay; }
+      if (b(14)) this.padX = -1; if (b(15)) this.padX = 1;
+      if (b(12)) this.padY = -1; if (b(13)) this.padY = 1;
+      st.up = this.padY < -0.5; st.down = this.padY > 0.5; st.left = this.padX < -0.5; st.right = this.padX > 0.5;
+      st.fire = b(0) || b(7) || b(5);
+      st.confirm = b(0);
+      st.special = b(1) || b(6) || b(4);
+      st.back = b(1);
+      st.ability = b(2) || b(3);
+      st.pause = b(9) || b(8);
+      let any = false;
+      for (const a of this.ACTIONS) if (st[a] && !this.padPrev[a]) { this.hits[a] = true; any = true; }
+      if (any) { this.touchMode = false; this.anyHit = true; AudioSys.unlock(); }
+    }
+    this.pad = st; this.padPrev = st;
+  },
+  // vetor de movimento (teclado/gamepad), normalizado
+  moveVec() {
+    let x = (this.keyCount.right > 0 ? 1 : 0) - (this.keyCount.left > 0 ? 1 : 0);
+    let y = (this.keyCount.down > 0 ? 1 : 0) - (this.keyCount.up > 0 ? 1 : 0);
+    if (Math.abs(this.padX) > Math.abs(x)) x = this.padX;
+    if (Math.abs(this.padY) > Math.abs(y)) y = this.padY;
+    const m = Math.hypot(x, y);
+    if (m > 1) { x /= m; y /= m; }
+    return { x, y };
+  },
+  /* ---- toque / mouse (Pointer Events) ---- */
+  pDown(e) {
+    e.preventDefault();
+    AudioSys.unlock();
+    if (e.pointerType !== 'mouse') this.touchMode = true;
+    try { View.canvas.setPointerCapture(e.pointerId); } catch (er) {}
+    const p = View.toLogical(e.clientX, e.clientY);
+    const info = { x: p.x, y: p.y, role: 'ui', btn: null };
+    this.pointers.set(e.pointerId, info);
+    this.anyHit = true;
+    if (Game.state === 'playing') {
+      const b = HUD.touchButtonAt(p.x, p.y);
+      if (b) { info.role = 'btn'; info.btn = b; this.touchBtn[b] = true; this.hits[b] = true; return; }
+      if (!this.move && Game.player) {
+        info.role = 'move';
+        this.move = { id: e.pointerId, fx: p.x, fy: p.y, px: Game.player.x, py: Game.player.y };
+        Game.player.tx = Game.player.x; Game.player.ty = Game.player.y;
+      }
+      return;
+    }
+    Game.pointer('down', p.x, p.y);
+  },
+  pMove(e) {
+    const p = View.toLogical(e.clientX, e.clientY);
+    const info = this.pointers.get(e.pointerId);
+    if (this.move && this.move.id === e.pointerId && Game.player) {
+      // nave segue o dedo de forma relativa (o dedo não cobre a nave)
+      const m = this.move, k = 1.25;
+      Game.player.tx = U.clamp(m.px + (p.x - m.fx) * k, 40, View.W - 40);
+      Game.player.ty = U.clamp(m.py + (p.y - m.fy) * k, 90, View.H - 50);
+      // se a nave bateu na borda, reancora o dedo (evita "zona morta")
+      if (Game.player.tx <= 40 || Game.player.tx >= View.W - 40) { m.fx = p.x; m.px = Game.player.tx; }
+      if (Game.player.ty <= 90 || Game.player.ty >= View.H - 50) { m.fy = p.y; m.py = Game.player.ty; }
+      return;
+    }
+    if (!info && e.pointerType === 'mouse') Game.pointer('hover', p.x, p.y);
+    else if (info && info.role === 'ui') Game.pointer('drag', p.x, p.y);
+  },
+  pUp(e) {
+    const info = this.pointers.get(e.pointerId);
+    this.pointers.delete(e.pointerId);
+    if (this.move && this.move.id === e.pointerId) this.move = null;
+    if (info && info.role === 'btn') this.touchBtn[info.btn] = false;
+    if (info && info.role === 'ui') { const p = View.toLogical(e.clientX, e.clientY); Game.pointer('up', p.x, p.y); }
+  }
+};
+
+/* ============================ SPRITES (desenhados por código) ============================
+   Cada sprite é pré-renderizado num canvas fora da tela (com brilho),
+   o que deixa o desenho por frame muito mais leve no iPhone/iPad. */
+const Sprites = {
+  img: {}, glows: {},
+  make(w, h, fn) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); fn(x, w, h); return c;
+  },
+  // versão branca de um sprite (flash de dano)
+  whiteOf(src) {
+    return this.make(src.width, src.height, x => {
+      x.drawImage(src, 0, 0); x.globalCompositeOperation = 'source-atop';
+      x.fillStyle = '#fff'; x.fillRect(0, 0, src.width, src.height);
+    });
+  },
+  // brilho radial de uma cor (partículas)
+  glow(color) {
+    if (this.glows[color]) return this.glows[color];
+    const c = this.make(64, 64, x => {
+      const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.18, color);
+      g.addColorStop(0.5, color + '55'); g.addColorStop(1, color + '00');
+      x.fillStyle = g; x.fillRect(0, 0, 64, 64);
+    });
+    return (this.glows[color] = c);
+  },
+  draw(ctx, name, x, y, rot, scale, white) {
+    const im = white ? this.img[name + '_w'] : this.img[name];
+    if (!im) return;
+    const s = scale || 1, w = im.width * s, h = im.height * s;
+    if (rot) {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(im, -w / 2, -h / 2, w, h); ctx.restore();
+    } else ctx.drawImage(im, x - w / 2, y - h / 2, w, h);
+  },
+  add(name, w, h, fn, withWhite) {
+    this.img[name] = this.make(w, h, (x, W, H) => { x.translate(W / 2, H / 2); fn(x); });
+    if (withWhite) this.img[name + '_w'] = this.whiteOf(this.img[name]);
+  },
+  // nave do jogador (nariz para cima); cores parametrizadas para skins futuras
+  ship(x, main, accent) {
+    x.shadowColor = main; x.shadowBlur = 16;
+    const body = x.createLinearGradient(0, -52, 0, 40);
+    body.addColorStop(0, '#2a1858'); body.addColorStop(1, '#0c0620');
+    x.fillStyle = body; x.strokeStyle = main; x.lineWidth = 3.5; x.lineJoin = 'round';
+    x.beginPath();
+    x.moveTo(0, -54); x.lineTo(12, -18); x.lineTo(20, -6); x.lineTo(50, 16); x.lineTo(48, 30);
+    x.lineTo(18, 24); x.lineTo(12, 38); x.lineTo(-12, 38); x.lineTo(-18, 24); x.lineTo(-48, 30);
+    x.lineTo(-50, 16); x.lineTo(-20, -6); x.lineTo(-12, -18); x.closePath();
+    x.fill(); x.stroke();
+    // listras das asas
+    x.shadowColor = accent; x.strokeStyle = accent; x.lineWidth = 3;
+    x.beginPath(); x.moveTo(22, 4); x.lineTo(44, 20); x.moveTo(-22, 4); x.lineTo(-44, 20); x.stroke();
+    // canhões das asas
+    x.fillStyle = accent; x.fillRect(38, 6, 5, 16); x.fillRect(-43, 6, 5, 16);
+    // cockpit
+    x.shadowColor = '#fff'; x.shadowBlur = 10;
+    const cp = x.createLinearGradient(0, -30, 0, 6);
+    cp.addColorStop(0, '#ffffff'); cp.addColorStop(0.4, accent); cp.addColorStop(1, '#3b0a58');
+    x.fillStyle = cp;
+    x.beginPath(); x.ellipse(0, -10, 7.5, 17, 0, 0, Math.PI * 2); x.fill();
+    // motores
+    x.shadowBlur = 0; x.fillStyle = '#05010f';
+    x.fillRect(-10, 30, 7, 9); x.fillRect(3, 30, 7, 9);
+  },
+  build() {
+    // ---- nave do jogador ----
+    this.add('player', 128, 128, x => this.ship(x, C.cyan, C.pink));
+    // ---- inimigo 1: Zéfiro (drone em onda) ----
+    this.add('drone', 96, 96, x => {
+      x.shadowColor = C.pink; x.shadowBlur = 14;
+      x.fillStyle = '#2b0a33'; x.strokeStyle = C.pink; x.lineWidth = 4;
+      x.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2, r = i % 2 ? 26 : 34;
+        x.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      x.closePath(); x.fill(); x.stroke();
+      x.beginPath(); x.arc(0, 0, 15, 0, Math.PI * 2); x.fillStyle = '#12021a'; x.fill();
+      x.shadowColor = C.cyan; x.fillStyle = C.cyan;
+      x.beginPath(); x.arc(0, 2, 7, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(-2, 0, 2.5, 0, Math.PI * 2); x.fill();
+    }, true);
+    // ---- inimigo 2: Caçador (perseguidor) — aponta para cima, é rotacionado ----
+    this.add('chaser', 96, 96, x => {
+      x.shadowColor = C.orange; x.shadowBlur = 14;
+      x.fillStyle = '#331405'; x.strokeStyle = C.orange; x.lineWidth = 4; x.lineJoin = 'round';
+      x.beginPath(); x.moveTo(0, -34); x.lineTo(26, 22); x.lineTo(8, 12); x.lineTo(0, 30); x.lineTo(-8, 12); x.lineTo(-26, 22); x.closePath();
+      x.fill(); x.stroke();
+      x.fillStyle = C.yellow; x.beginPath(); x.moveTo(0, -16); x.lineTo(6, 2); x.lineTo(-6, 2); x.closePath(); x.fill();
+    }, true);
+    // ---- inimigo 3: Vespa (kamikaze) ----
+    const wasp = hot => x => {
+      const col = hot ? C.red : C.yellow;
+      x.shadowColor = col; x.shadowBlur = hot ? 22 : 12;
+      x.fillStyle = hot ? '#3a0510' : '#2f2a05'; x.strokeStyle = col; x.lineWidth = 3.5; x.lineJoin = 'round';
+      x.beginPath();
+      x.moveTo(0, -30); x.lineTo(10, -10); x.lineTo(30, -16); x.lineTo(16, 4); x.lineTo(24, 24);
+      x.lineTo(0, 14); x.lineTo(-24, 24); x.lineTo(-16, 4); x.lineTo(-30, -16); x.lineTo(-10, -10); x.closePath();
+      x.fill(); x.stroke();
+      x.fillStyle = col; x.beginPath(); x.arc(0, -2, 6, 0, Math.PI * 2); x.fill();
+    };
+    this.add('kamikaze', 88, 88, wasp(false), true);
+    this.add('kamikazeHot', 88, 88, wasp(true));
+    // ---- inimigo 4: Bastião (torreta) — base; o cano é desenhado à parte ----
+    this.add('turret', 120, 120, x => {
+      x.shadowColor = C.green; x.shadowBlur = 14;
+      x.fillStyle = '#062b17'; x.strokeStyle = C.green; x.lineWidth = 4;
+      x.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; x.lineTo(Math.cos(a) * 46, Math.sin(a) * 46); }
+      x.closePath(); x.fill(); x.stroke();
+      x.lineWidth = 2; x.beginPath();
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + Math.PI / 6; x.lineTo(Math.cos(a) * 30, Math.sin(a) * 30); }
+      x.closePath(); x.stroke();
+      x.fillStyle = '#0b4d2a'; x.beginPath(); x.arc(0, 0, 18, 0, Math.PI * 2); x.fill(); x.stroke();
+    }, true);
+    // ---- inimigo 5: Égide (escudado) — aponta para cima, é rotacionado ----
+    this.add('shielded', 128, 128, x => {
+      x.shadowColor = C.blue; x.shadowBlur = 16;
+      x.fillStyle = '#071a40'; x.strokeStyle = '#5aa0ff'; x.lineWidth = 4; x.lineJoin = 'round';
+      x.beginPath();
+      x.moveTo(0, -44); x.lineTo(22, -24); x.lineTo(48, -10); x.lineTo(44, 26); x.lineTo(20, 18);
+      x.lineTo(14, 42); x.lineTo(-14, 42); x.lineTo(-20, 18); x.lineTo(-44, 26); x.lineTo(-48, -10); x.lineTo(-22, -24); x.closePath();
+      x.fill(); x.stroke();
+      x.strokeStyle = C.cyan; x.lineWidth = 2;
+      x.beginPath(); x.moveTo(-30, -6); x.lineTo(30, -6); x.moveTo(-24, 8); x.lineTo(24, 8); x.stroke();
+      x.fillStyle = C.cyan; x.shadowColor = C.cyan;
+      x.beginPath(); x.arc(0, -16, 7, 0, Math.PI * 2); x.fill();
+    }, true);
+    // ---- projéteis ----
+    const laser = (col) => x => {
+      x.shadowColor = col; x.shadowBlur = 12;
+      const g = x.createLinearGradient(0, -24, 0, 24);
+      g.addColorStop(0, '#fff'); g.addColorStop(0.35, col); g.addColorStop(1, col + '00');
+      x.fillStyle = g; rrect(x, -5, -24, 10, 48, 5); x.fill();
+      x.fillStyle = '#fff'; rrect(x, -2, -22, 4, 22, 2); x.fill();
+    };
+    this.add('pLaser', 30, 64, laser(C.cyan));
+    this.add('pLaserGold', 30, 64, laser(C.gold));
+    this.add('pLaserOver', 30, 64, laser(C.pink));
+    this.add('pLaserBig', 44, 80, x => { x.scale(1.5, 1.3); laser(C.purple)(x); });
+    const orb = (col, r) => x => {
+      x.shadowColor = col; x.shadowBlur = 14;
+      x.fillStyle = col; x.beginPath(); x.arc(0, 0, r, 0, Math.PI * 2); x.fill();
+      x.shadowBlur = 0; x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, r * 0.5, 0, Math.PI * 2); x.fill();
+    };
+    this.add('eOrb', 40, 40, orb(C.pink, 9));
+    this.add('eOrb2', 40, 40, orb(C.orange, 9));
+    this.add('eOrbBig', 56, 56, orb(C.red, 14));
+    // ---- moeda ----
+    this.add('coin', 40, 40, x => {
+      x.shadowColor = C.gold; x.shadowBlur = 10;
+      x.fillStyle = C.gold; x.beginPath(); x.arc(0, 0, 13, 0, Math.PI * 2); x.fill();
+      x.shadowBlur = 0; x.strokeStyle = '#a86a00'; x.lineWidth = 2.5; x.beginPath(); x.arc(0, 0, 9, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = '#7a4c00'; x.font = '12px ' + F1; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('$', 1, 1);
+    });
+    // ---- power-ups (cápsulas hexagonais) ----
+    for (const k in POWERUPS) {
+      const d = POWERUPS[k];
+      this.add('pu_' + k, 84, 84, x => {
+        x.shadowColor = d.color; x.shadowBlur = 16;
+        x.fillStyle = '#0d0420'; x.strokeStyle = d.color; x.lineWidth = 4;
+        x.beginPath();
+        for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; x.lineTo(Math.cos(a) * 30, Math.sin(a) * 30); }
+        x.closePath(); x.fill(); x.stroke();
+        x.fillStyle = d.color;
+        if (k === 'life') { // coração
+          x.beginPath(); x.moveTo(0, 12); x.bezierCurveTo(-22, -2, -10, -20, 0, -8); x.bezierCurveTo(10, -20, 22, -2, 0, 12); x.fill();
+        } else {
+          x.font = '22px ' + F1; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(d.icon, 1, 2);
+        }
+      });
+    }
+  }
+};
+
+/* ============================ FUNDO COM PARALLAX (4 camadas) ============================
+   1) nebulosa  2) estrelas distantes  3) estrelas médias  4) poeira/rastros rápidos */
+const Background = {
+  ready: false, layers: [], streaks: [], speed: 1,
+  theme: { base: ['#05010f', '#12042a', '#05010f'], neb: ['#8a2bff', '#ff2bd6', '#22f3ff', '#2b6bff'] },
+  build() {
+    const W = View.W, H = View.H, th = this.theme;
+    // camada 1: nebulosa (tile vertical sem emenda)
+    const neb = Sprites.make(W, H, x => {
+      const g = x.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, th.base[0]); g.addColorStop(0.5, th.base[1]); g.addColorStop(1, th.base[2]);
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      x.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < 16; i++) {
+        const cx = Math.random() * W, cy = Math.random() * H, r = U.rand(180, 520);
+        const col = U.pick(th.neb);
+        for (const oy of [-H, 0, H]) {
+          const rg = x.createRadialGradient(cx, cy + oy, 0, cx, cy + oy, r);
+          rg.addColorStop(0, col + '30'); rg.addColorStop(0.5, col + '12'); rg.addColorStop(1, col + '00');
+          x.fillStyle = rg; x.fillRect(cx - r, cy + oy - r, r * 2, r * 2);
+        }
+      }
+    });
+    // camadas 2 e 3: estrelas
+    const stars = (n, rmin, rmax, alpha) => Sprites.make(W, H, x => {
+      for (let i = 0; i < n; i++) {
+        const sx = Math.random() * W, sy = Math.random() * H, r = U.rand(rmin, rmax);
+        x.globalAlpha = U.rand(alpha * 0.4, alpha);
+        x.fillStyle = Math.random() < 0.15 ? U.pick([C.cyan, C.pink, '#ffd6ff']) : '#ffffff';
+        x.beginPath(); x.arc(sx, sy, r, 0, Math.PI * 2); x.fill();
+        if (r > 1.6) { x.globalAlpha *= 0.25; x.beginPath(); x.arc(sx, sy, r * 3, 0, Math.PI * 2); x.fill(); }
+      }
+    });
+    this.layers = [
+      { img: neb, speed: 14, y: 0 },
+      { img: stars(220, 0.6, 1.3, 0.8), speed: 40, y: 0 },
+      { img: stars(70, 1.2, 2.4, 1), speed: 95, y: 0 }
+    ];
+    // camada 4: poeira/rastros (objetos individuais)
+    this.streaks = [];
+    for (let i = 0; i < 26; i++) this.streaks.push({ x: Math.random() * W, y: Math.random() * H, v: U.rand(500, 1000), l: U.rand(20, 70), c: U.pick([C.cyan, C.pink, '#ffffff']) });
+    this.ready = true;
+  },
+  update(dt) {
+    for (const l of this.layers) { l.y = (l.y + l.speed * this.speed * dt) % View.H; }
+    for (const s of this.streaks) {
+      s.y += s.v * this.speed * dt;
+      if (s.y > View.H + 80) { s.y = -80; s.x = Math.random() * View.W; }
+    }
+  },
+  draw(ctx) {
+    const H = View.H;
+    for (const l of this.layers) {
+      const y = Math.floor(l.y);
+      ctx.drawImage(l.img, 0, y); ctx.drawImage(l.img, 0, y - H);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineWidth = 2;
+    for (const s of this.streaks) {
+      ctx.globalAlpha = 0.35; ctx.strokeStyle = s.c;
+      ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x, s.y - s.l * this.speed); ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+  }
+};
+
+/* ============================ EFEITOS (FX) ============================
+   Partículas em camadas, screen shake, hit-stop, flash de dano,
+   números de dano flutuantes. */
+const FX = {
+  parts: new Pool(() => ({}), 900),
+  texts: new Pool(() => ({}), 120),
+  shakeI: 0, shakeT: 0, sx: 0, sy: 0, flashA: 0, flashC: '#fff', hurtA: 0, stop: 0,
+  q() { return [0.35, 0.7, 1][Save.data.settings.particles]; },
+  reset() { this.parts.clear(); this.texts.clear(); this.shakeI = this.shakeT = this.flashA = this.hurtA = this.stop = 0; },
+  part(x, y, vx, vy, life, size, color, type, drag, grow) {
+    if (this.parts.list.length > 1400) return;
+    const p = this.parts.spawn();
+    p.x = x; p.y = y; p.vx = vx; p.vy = vy; p.life = p.max = life; p.size = size;
+    p.color = color; p.type = type || 'glow'; p.drag = drag === undefined ? 0.94 : drag; p.grow = grow || 0;
+    p.rot = Math.random() * 6.28; p.vr = U.rand(-8, 8);
+    return p;
+  },
+  ring(x, y, r0, r1, life, color, width) {
+    const p = this.part(x, y, 0, 0, life, width, color, 'ring', 1);
+    if (p) { p.r0 = r0; p.r1 = r1; }
+  },
+  sparks(x, y, n, color, ang, spread, spMin, spMax) {
+    n = Math.max(1, Math.round(n * this.q()));
+    for (let i = 0; i < n; i++) {
+      const a = ang + U.rand(-spread, spread), s = U.rand(spMin, spMax);
+      this.part(x, y, Math.cos(a) * s, Math.sin(a) * s, U.rand(0.15, 0.35), U.rand(2, 3.5), color, 'spark', 0.9);
+    }
+  },
+  // explosão em camadas: flash, onda de choque, bola de fogo, faíscas, fumaça e destroços
+  explode(x, y, s, color) {
+    s = s || 1; color = color || C.orange;
+    const q = this.q();
+    this.part(x, y, 0, 0, 0.14, 120 * s, '#ffffff', 'glow', 1);
+    this.ring(x, y, 10 * s, 130 * s, 0.38, color, 7 * s);
+    this.ring(x, y, 4 * s, 70 * s, 0.22, '#ffffff', 4 * s);
+    for (let i = 0; i < 16 * s * q; i++) {
+      const a = Math.random() * 6.28, sp = U.rand(40, 280) * s;
+      this.part(x, y, Math.cos(a) * sp, Math.sin(a) * sp, U.rand(0.35, 0.75), U.rand(16, 34) * s, U.pick([C.yellow, C.orange, color, color]), 'glow', 0.9);
+    }
+    for (let i = 0; i < 18 * s * q; i++) {
+      const a = Math.random() * 6.28, sp = U.rand(400, 1000) * Math.sqrt(s);
+      this.part(x, y, Math.cos(a) * sp, Math.sin(a) * sp, U.rand(0.2, 0.5), U.rand(2.5, 4), U.pick(['#ffffff', C.yellow, color]), 'spark', 0.9);
+    }
+    for (let i = 0; i < 8 * s * q; i++) {
+      const a = Math.random() * 6.28, sp = U.rand(20, 110) * s;
+      this.part(x, y, Math.cos(a) * sp, Math.sin(a) * sp + 30, U.rand(0.8, 1.5), U.rand(14, 28) * s, '#1a1030', 'smoke', 0.95, 40 * s);
+    }
+    for (let i = 0; i < 6 * s * q; i++) {
+      const a = Math.random() * 6.28, sp = U.rand(150, 450);
+      this.part(x, y, Math.cos(a) * sp, Math.sin(a) * sp, U.rand(0.5, 1.0), U.rand(4, 8), color, 'debris', 0.96);
+    }
+  },
+  text(x, y, s, color, size, life) {
+    const t = this.texts.spawn();
+    t.x = x + U.rand(-10, 10); t.y = y; t.s = s; t.color = color || '#fff'; t.size = size || 22;
+    t.life = t.max = life || 0.8;
+  },
+  shake(i, t) {
+    if (!Save.data.settings.shake) return;
+    this.shakeI = Math.max(this.shakeI, i); this.shakeT = Math.max(this.shakeT, t);
+  },
+  hitStop(t) { this.stop = Math.max(this.stop, t); },
+  flash(color, a) { this.flashC = color; this.flashA = Math.max(this.flashA, a); },
+  updateCamera(dt) {
+    if (this.shakeT > 0) {
+      this.shakeT -= dt;
+      const i = this.shakeI * Math.min(1, this.shakeT * 4);
+      this.sx = U.rand(-i, i); this.sy = U.rand(-i, i);
+      if (this.shakeT <= 0) { this.shakeI = 0; this.sx = this.sy = 0; }
+    }
+    this.flashA = Math.max(0, this.flashA - dt * 3);
+    this.hurtA = Math.max(0, this.hurtA - dt * 1.6);
+  },
+  update(dt) {
+    for (const p of this.parts.list) {
+      p.life -= dt;
+      if (p.life <= 0) { p.active = false; continue; }
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.vx *= p.drag; p.vy *= p.drag;
+      p.size += p.grow * dt; p.rot += p.vr * dt;
+    }
+    for (const t of this.texts.list) {
+      t.life -= dt; t.y -= 70 * dt;
+      if (t.life <= 0) t.active = false;
+    }
+    this.parts.sweep(); this.texts.sweep();
+  },
+  // fumaça (desenho normal, atrás dos objetos)
+  drawBack(ctx) {
+    for (const p of this.parts.list) {
+      if (p.type !== 'smoke') continue;
+      ctx.globalAlpha = (p.life / p.max) * 0.55;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, 6.283); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  },
+  // brilhos, faíscas e anéis (modo aditivo)
+  drawFront(ctx) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of this.parts.list) {
+      const a = p.life / p.max;
+      switch (p.type) {
+        case 'glow': {
+          const s = p.size * (0.5 + a * 0.5);
+          ctx.globalAlpha = a; ctx.drawImage(Sprites.glow(p.color), p.x - s, p.y - s, s * 2, s * 2); break;
+        }
+        case 'spark':
+          ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = p.size;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035); ctx.stroke(); break;
+        case 'ring': {
+          const r = p.r0 + (p.r1 - p.r0) * U.ease(1 - a);
+          ctx.globalAlpha = a; ctx.strokeStyle = p.color; ctx.lineWidth = p.size * a + 1;
+          ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, 6.283); ctx.stroke(); break;
+        }
+        case 'debris':
+          ctx.globalAlpha = a; ctx.fillStyle = p.color;
+          ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.fillRect(-p.size / 2, -p.size / 4, p.size, p.size / 2); ctx.restore(); break;
+      }
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    // números flutuantes
+    for (const t of this.texts.list) {
+      const a = t.life / t.max, pop = 1 + Math.max(0, (a - 0.8) * 2.5);
+      ctx.globalAlpha = Math.min(1, a * 2);
+      ctx.font = Math.round(t.size * pop) + 'px ' + F1;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000'; ctx.fillText(t.s, t.x + 3, t.y + 3);
+      ctx.fillStyle = t.color; ctx.fillText(t.s, t.x, t.y);
+    }
+    ctx.globalAlpha = 1;
+  },
+  // overlays de tela (flash e vinheta vermelha de dano)
+  drawOverlay(ctx) {
+    const W = View.W, H = View.H;
+    if (this.hurtA > 0) {
+      const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75);
+      g.addColorStop(0, 'rgba(255,0,40,0)'); g.addColorStop(1, 'rgba(255,0,40,' + (this.hurtA * 0.6) + ')');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    }
+    if (this.flashA > 0) {
+      ctx.globalAlpha = this.flashA; ctx.fillStyle = this.flashC; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1;
+    }
+  }
+};
+
+/* ============================ ARMAS ============================
+   10 armas com 5 níveis cada serão completadas nas próximas fases.
+   A Laser Pistol já tem os 5 níveis. shots: dx = deslocamento lateral,
+   a = ângulo (rad), big = projétil perfurante. */
+const WEAPONS = {
+  laser: {
+    name: 'LASER PISTOL', color: C.cyan, speed: 1600,
+    levels: [
+      { cd: 0.17, dmg: 1.0,  shots: [{ dx: 0, a: 0 }] },
+      { cd: 0.16, dmg: 1.0,  shots: [{ dx: -12, a: 0 }, { dx: 12, a: 0 }] },
+      { cd: 0.145, dmg: 1.1, shots: [{ dx: -16, a: 0 }, { dx: 0, a: 0 }, { dx: 16, a: 0 }] },
+      { cd: 0.13, dmg: 1.2,  shots: [{ dx: -16, a: 0 }, { dx: 16, a: 0 }, { dx: -40, a: -0.1 }, { dx: 40, a: 0.1 }] },
+      { cd: 0.12, dmg: 1.35, shots: [{ dx: 0, a: 0, big: true }, { dx: -18, a: 0 }, { dx: 18, a: 0 }, { dx: -40, a: -0.14 }, { dx: 40, a: 0.14 }] }
+    ]
+  }
+  // Fase 4: Spread Cannon, Plasma, Raio, Míssil, Railgun, Onda, Flak, Lâmina, Nova...
+};
+
+/* ============================ POWER-UPS ============================ */
+const POWERUPS = {
+  life:   { name: 'VIDA EXTRA',    color: C.red,    icon: '♥', w: 1 },
+  rapid:  { name: 'RAPID FIRE',    color: C.yellow, icon: 'R', w: 3 },
+  shield: { name: 'ESCUDO',        color: C.cyan,   icon: 'S', w: 3 },
+  double: { name: 'DOUBLE DAMAGE', color: C.gold,   icon: '2', w: 2 },
+  weapon: { name: 'ARMA +1',       color: C.purple, icon: 'W', w: 3 },
+  bomb:   { name: 'BOMBA +1',      color: C.pink,   icon: 'B', w: 1 }
+  // Fase 3: míssil teleguiado, laser contínuo, drone, slow-motion, ímã, tiro triplo
+};
+
+/* ============================ JOGADOR ============================ */
+const Player = {
+  create(diff) {
+    return {
+      x: View.W / 2, y: View.H * 0.82, tx: 0, ty: 0, r: 10, vis: 46,
+      lives: diff.lives, invuln: 2.5, alive: true, deadT: 0,
+      weapon: { id: 'laser', lvl: 1 }, fireCd: 0,
+      rapid: 0, double: 0, shield: 0, bombs: 2, ability: 0, overdrive: 0,
+      bank: 0, trailT: 0, vx: 0, vy: 0
+    };
+  },
+  autoFire() {
+    const a = Save.data.settings.autofire; // 0 desligado, 1 só toque, 2 sempre
+    return a === 2 || (a === 1 && !!Input.move);
+  },
+  update(p, dt) {
+    if (!p.alive) {
+      p.deadT -= dt;
+      if (p.deadT <= 0) {
+        if (p.lives > 0) this.respawn(p);
+        else Game.gameOver();
+      }
+      return;
+    }
+    // ---- movimento ----
+    const speed = 780;
+    const ox = p.x, oy = p.y;
+    if (Input.move) {
+      // toque: persegue o alvo rapidamente
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), max = 2800 * dt;
+      if (d > max) { p.x += dx / d * max; p.y += dy / d * max; } else { p.x = p.tx; p.y = p.ty; }
+    } else {
+      const v = Input.moveVec();
+      p.x += v.x * speed * dt; p.y += v.y * speed * dt;
+    }
+    p.x = U.clamp(p.x, 40, View.W - 40);
+    p.y = U.clamp(p.y, 90, View.H - 50);
+    p.vx = (p.x - ox) / dt; p.vy = (p.y - oy) / dt;
+    p.bank = U.lerp(p.bank, U.clamp(p.vx / 900, -1, 1), 0.2);
+    // ---- timers ----
+    p.invuln = Math.max(0, p.invuln - dt);
+    p.rapid = Math.max(0, p.rapid - dt);
+    p.double = Math.max(0, p.double - dt);
+    p.shield = Math.max(0, p.shield - dt);
+    if (p.overdrive > 0) { p.overdrive -= dt; if (p.overdrive <= 0) { p.overdrive = 0; p.invuln = Math.max(p.invuln, 0.8); } }
+    // ---- tiro ----
+    p.fireCd -= dt;
+    if ((Input.down('fire') || this.autoFire()) && p.fireCd <= 0) this.fire(p);
+    // ---- especial (bomba) e habilidade (overdrive) ----
+    if (Input.hit('special')) this.bomb(p);
+    if (Input.hit('ability')) this.activateOverdrive(p);
+    // ---- rastro do motor ----
+    const q = FX.q();
+    p.trailT -= dt;
+    if (p.trailT <= 0) {
+      p.trailT = 0.016 / q;
+      const col = p.overdrive > 0 ? C.pink : C.cyan;
+      for (const ex of [-6.5, 6.5]) {
+        FX.part(p.x + ex - p.bank * 3, p.y + 38, U.rand(-30, 30), U.rand(280, 420), U.rand(0.15, 0.28), U.rand(7, 11), col, 'glow', 0.9);
+      }
+    }
+  },
+  fire(p) {
+    const w = WEAPONS[p.weapon.id], L = w.levels[p.weapon.lvl - 1];
+    const over = p.overdrive > 0;
+    const dmg = L.dmg * (p.double > 0 ? 2 : 1) * (1 + (Game.run.level - 1) * 0.05) * (over ? 1.3 : 1);
+    const spr = over ? 'pLaserOver' : p.double > 0 ? 'pLaserGold' : 'pLaser';
+    for (const s of L.shots) {
+      const a = -Math.PI / 2 + s.a;
+      const b = Bullets.player.spawn();
+      b.x = p.x + s.dx; b.y = p.y - 44;
+      b.vx = Math.cos(a) * w.speed; b.vy = Math.sin(a) * w.speed;
+      b.rot = s.a; b.r = s.big ? 14 : 9; b.dmg = s.big ? dmg * 1.6 : dmg;
+      b.spr = s.big ? 'pLaserBig' : spr; b.pierce = s.big ? 3 : 0; b.lastHit = null;
+    }
+    p.fireCd = L.cd * (p.rapid > 0 ? 0.55 : 1) * (over ? 0.55 : 1);
+    // clarão no cano
+    FX.part(p.x, p.y - 48, 0, -60, 0.06, 22, over ? C.pink : C.cyan, 'glow', 1);
+    Game.run.shots++;
+    AudioSys.sfx('shoot');
+  },
+  bomb(p) {
+    if (p.bombs <= 0) { AudioSys.sfx('denied'); return; }
+    p.bombs--;
+    p.invuln = Math.max(p.invuln, 1.2);
+    // limpa projéteis inimigos (viram pontos)
+    for (const b of Bullets.enemy.list) {
+      if (!b.active) continue;
+      b.active = false;
+      FX.part(b.x, b.y, 0, 0, 0.3, 18, C.pink, 'glow', 1);
+      Game.run.score += 10;
+    }
+    // dano em todos os inimigos na tela
+    const dmg = 18 + Game.run.wave * 1.5;
+    for (const e of Enemies.pool.list) if (e.active && e.y > -40) Enemies.damage(e, dmg, true);
+    FX.ring(p.x, p.y, 20, Math.max(View.W, View.H) * 0.9, 0.9, C.pink, 26);
+    FX.ring(p.x, p.y, 10, Math.max(View.W, View.H) * 0.6, 0.6, '#ffffff', 12);
+    FX.flash('#ffffff', 0.75); FX.shake(22, 0.6); FX.hitStop(0.08);
+    AudioSys.sfx('bomb');
+  },
+  activateOverdrive(p) {
+    if (p.ability < 100 || p.overdrive > 0) { if (p.ability < 100) AudioSys.sfx('denied'); return; }
+    p.ability = 0; p.overdrive = 6;
+    FX.ring(p.x, p.y, 20, 360, 0.6, C.pink, 14);
+    FX.flash(C.pink, 0.35); FX.shake(10, 0.3);
+    Game.banner('OVERDRIVE!', 'Invencível · tiro x2', C.pink, 1.4);
+    AudioSys.sfx('overdrive');
+  },
+  // jogador atingido
+  hurt(p) {
+    if (!p.alive || p.invuln > 0 || p.overdrive > 0) return;
+    if (p.shield > 0) {
+      p.shield = 0; p.invuln = 1.2;
+      FX.ring(p.x, p.y, 40, 200, 0.4, C.cyan, 10); FX.shake(8, 0.25);
+      AudioSys.sfx('shield');
+      return;
+    }
+    p.alive = false; p.lives--; p.deadT = 1.6;
+    Game.run.deaths++; Game.run.combo = 0; Game.run.comboT = 0;
+    if (Game.diff.key === 'hard' || Game.diff.key === 'insane') p.weapon.lvl = Math.max(1, p.weapon.lvl - 1);
+    FX.explode(p.x, p.y, 2.2, C.cyan);
+    FX.shake(26, 0.7); FX.hitStop(0.18); FX.hurtA = 1; FX.flash(C.red, 0.35);
+    AudioSys.sfx('hurt');
+    // limpa a tela de tiros para um recomeço justo
+    for (const b of Bullets.enemy.list) b.active = false;
+  },
+  respawn(p) {
+    p.alive = true; p.x = View.W / 2; p.y = View.H * 0.85; p.tx = p.x; p.ty = p.y;
+    p.invuln = 3; p.bombs = Math.max(p.bombs, 2);
+    if (Input.move) { Input.move.px = p.x; Input.move.py = p.y; Input.move.fx = Input.pointers.get(Input.move.id)?.x ?? Input.move.fx; }
+  },
+  draw(ctx, p) {
+    if (!p.alive) return;
+    const blink = p.invuln > 0 && p.overdrive <= 0 && Math.floor(Game.t * 20) % 2 === 0;
+    // chamas dos motores
+    ctx.globalCompositeOperation = 'lighter';
+    const fl = U.rand(0.8, 1.2), col = p.overdrive > 0 ? C.pink : C.cyan;
+    for (const ex of [-6.5, 6.5]) {
+      ctx.drawImage(Sprites.glow(col), p.x + ex - 12, p.y + 30, 24, 34 * fl);
+      ctx.drawImage(Sprites.glow('#ffffff'), p.x + ex - 6, p.y + 32, 12, 16 * fl);
+    }
+    if (p.overdrive > 0) {
+      const s = 110 + Math.sin(Game.t * 20) * 8;
+      ctx.globalAlpha = 0.55; ctx.drawImage(Sprites.glow(C.pink), p.x - s, p.y - s, s * 2, s * 2); ctx.globalAlpha = 1;
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // nave (inclinação lateral simulada por escala horizontal)
+    ctx.save();
+    ctx.globalAlpha = blink ? 0.35 : 1;
+    ctx.translate(p.x, p.y);
+    ctx.scale(1 - Math.abs(p.bank) * 0.22, 1);
+    ctx.rotate(p.bank * 0.12);
+    ctx.drawImage(Sprites.img.player, -64, -64);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    // escudo
+    if (p.shield > 0) {
+      const a = p.shield < 2 ? (Math.floor(Game.t * 10) % 2 ? 0.3 : 0.8) : 0.75;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = C.cyan; ctx.globalAlpha = a; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 64 + Math.sin(Game.t * 6) * 3, 0, 6.283); ctx.stroke();
+      ctx.globalAlpha = a * 0.15; ctx.fillStyle = C.cyan; ctx.fill();
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+    // núcleo do hitbox (estilo shmup: só esse ponto colide com tiros)
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = 0.9;
+    ctx.beginPath(); ctx.arc(p.x, p.y + 2, 5, 0, 6.283); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+};
+
+/* ============================ PROJÉTEIS ============================ */
+const Bullets = {
+  player: new Pool(() => ({}), 300),
+  enemy: new Pool(() => ({}), 600),
+  reset() { this.player.clear(); this.enemy.clear(); },
+  // dispara um projétil inimigo
+  enemyShot(x, y, ang, speed, spr, r) {
+    const b = this.enemy.spawn();
+    const sp = speed * Game.diff.bullet * Math.min(1.35, 1 + Game.run.wave * 0.015);
+    b.x = x; b.y = y; b.vx = Math.cos(ang) * sp; b.vy = Math.sin(ang) * sp;
+    b.spr = spr || 'eOrb'; b.r = r || 9; b.t = 0;
+    return b;
+  },
+  update(dt) {
+    const W = View.W, H = View.H;
+    for (const b of this.player.list) {
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.y < -60 || b.x < -60 || b.x > W + 60) b.active = false;
+    }
+    for (const b of this.enemy.list) {
+      b.x += b.vx * dt; b.y += b.vy * dt; b.t += dt;
+      if (b.y > H + 60 || b.y < -120 || b.x < -60 || b.x > W + 60) b.active = false;
+    }
+  },
+  draw(ctx) {
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of this.player.list) Sprites.draw(ctx, b.spr, b.x, b.y, b.rot);
+    ctx.globalCompositeOperation = 'source-over';
+    // tiros inimigos com leve pulsação para leitura fácil
+    for (const b of this.enemy.list) Sprites.draw(ctx, b.spr, b.x, b.y, 0, 1 + Math.sin(b.t * 18) * 0.08);
+  }
+};
+
+/* ============================ INIMIGOS ============================
+   Cada tipo define: atributos, init() e update().
+   Ângulos: sprites apontam para cima; rot = ângulo + PI/2. */
+const ENEMY_TYPES = {
+  // 1) ZÉFIRO — desce em onda senoidal e atira para baixo
+  drone: {
+    name: 'ZÉFIRO', hp: 3, r: 32, score: 100, coins: 1, xp: 2, ab: 3, color: C.pink, boom: 0.8, drop: 0.04, spr: 'drone',
+    init(e, o) { e.baseX = e.x; e.amp = o.amp ?? 140; e.freq = o.freq ?? 2; e.phase = o.phase ?? 0; e.vy = o.vy ?? 170; e.fireT = U.rand(1.2, 3.5); },
+    update(e, dt) {
+      e.y += e.vy * dt;
+      e.x = e.baseX + Math.sin(e.t * e.freq + e.phase) * e.amp;
+      e.fireT -= dt * Game.fireMult();
+      if (e.fireT <= 0 && e.y > 40 && e.y < View.H * 0.65) {
+        e.fireT = U.rand(2.4, 4.2);
+        Bullets.enemyShot(e.x, e.y + 24, Math.PI / 2, 360);
+      }
+    }
+  },
+  // 2) CAÇADOR — persegue o jogador com curva limitada
+  chaser: {
+    name: 'CAÇADOR', hp: 5, r: 30, score: 150, coins: 1, xp: 3, ab: 4, color: C.orange, boom: 0.9, drop: 0.05, spr: 'chaser', rotates: true, trail: C.orange,
+    init(e) { e.ang = Math.PI / 2; e.speed = 330; e.chase = 6.5; },
+    update(e, dt) {
+      const p = Game.player;
+      if (e.t < e.chase && p.alive) {
+        const want = Math.atan2(p.y - e.y, p.x - e.x);
+        e.ang += U.clamp(U.angDiff(e.ang, want), -2.3 * dt, 2.3 * dt);
+      } else e.speed = Math.min(700, e.speed + 400 * dt);
+      e.x += Math.cos(e.ang) * e.speed * dt; e.y += Math.sin(e.ang) * e.speed * dt;
+      e.rot = e.ang + Math.PI / 2;
+    }
+  },
+  // 3) VESPA — kamikaze: para, mira (com aviso) e investe
+  kamikaze: {
+    name: 'VESPA', hp: 3, r: 28, score: 200, coins: 2, xp: 3, ab: 5, color: C.yellow, boom: 1.0, drop: 0.05, spr: 'kamikaze', rotates: true, trail: C.yellow,
+    init(e, o) { e.state = 0; e.ty = o.ty ?? U.rand(0.15, 0.35) * View.H; e.rot = Math.PI; },
+    update(e, dt) {
+      const p = Game.player;
+      if (e.state === 0) {            // descendo
+        e.y += (e.ty - e.y) * Math.min(1, dt * 3) + 60 * dt;
+        if (e.y >= e.ty - 4) { e.state = 1; e.timer = 0.85; }
+        e.rot = Math.PI;
+      } else if (e.state === 1) {     // mirando
+        e.timer -= dt;
+        e.aimX = p.x; e.aimY = p.y;
+        e.rot = Math.atan2(e.aimY - e.y, e.aimX - e.x) + Math.PI / 2;
+        if (e.timer < 0.5) AudioSys.sfx('charge');
+        if (e.timer <= 0) {
+          e.state = 2;
+          const a = Math.atan2(e.aimY - e.y, e.aimX - e.x), sp = 1150 * Math.min(1.3, Game.diff.bullet);
+          e.vx = Math.cos(a) * sp; e.vy = Math.sin(a) * sp;
+        }
+      } else {                        // investida
+        e.x += e.vx * dt; e.y += e.vy * dt;
+      }
+    }
+  },
+  // 4) BASTIÃO — torreta: estaciona, mira e dispara rajadas
+  turret: {
+    name: 'BASTIÃO', hp: 16, r: 46, score: 400, coins: 4, xp: 8, ab: 10, color: C.green, boom: 1.4, drop: 0.22, spr: 'turret', bar: true,
+    init(e, o) { e.ty = o.ty ?? View.H * 0.18; e.state = 0; e.aim = Math.PI / 2; e.fireT = 1.2; e.burst = 0; e.stay = 9; },
+    update(e, dt) {
+      const p = Game.player;
+      if (e.state === 0) { e.y += (e.ty - e.y) * Math.min(1, dt * 2.5) + 20 * dt; if (e.y >= e.ty - 3) e.state = 1; }
+      else if (e.state === 1) {
+        e.stay -= dt;
+        const want = Math.atan2(p.y - e.y, p.x - e.x);
+        e.aim += U.clamp(U.angDiff(e.aim, want), -2 * dt, 2 * dt);
+        e.fireT -= dt * Game.fireMult();
+        if (e.fireT <= 0) {
+          if (e.burst <= 0) e.burst = 3;
+          Bullets.enemyShot(e.x + Math.cos(e.aim) * 52, e.y + Math.sin(e.aim) * 52, e.aim, 430, 'eOrb2');
+          FX.part(e.x + Math.cos(e.aim) * 52, e.y + Math.sin(e.aim) * 52, 0, 0, 0.1, 26, C.green, 'glow', 1);
+          e.burst--;
+          e.fireT = e.burst > 0 ? 0.13 : 2.2;
+        }
+        if (e.stay <= 0) e.state = 2;
+      } else e.y += 220 * dt;
+    },
+    drawExtra(ctx, e) {
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.aim);
+      ctx.fillStyle = e.flash > 0 ? '#fff' : '#0b4d2a'; ctx.strokeStyle = C.green; ctx.lineWidth = 3;
+      ctx.fillRect(10, -8, 44, 16); ctx.strokeRect(10, -8, 44, 16);
+      ctx.restore();
+    }
+  },
+  // 5) ÉGIDE — escudo frontal que bloqueia tiros; flanqueie ou quebre o escudo
+  shielded: {
+    name: 'ÉGIDE', hp: 12, r: 50, score: 500, coins: 5, xp: 10, ab: 12, color: '#5aa0ff', boom: 1.5, drop: 0.3, spr: 'shielded', bar: true,
+    init(e, o) {
+      e.ty = o.ty ?? View.H * U.rand(0.16, 0.3); e.sAng = Math.PI / 2; e.sMax = 14 * Game.hpMult(); e.sHp = e.sMax;
+      e.sRegen = 0; e.fireT = 2; e.drift = U.rand(0, 6.28); e.stay = 14; e.rot = Math.PI;
+    },
+    update(e, dt) {
+      const p = Game.player;
+      if (e.y < e.ty && e.stay > 0) e.y += 110 * dt;
+      else if (e.stay > 0) { e.stay -= dt; e.x += Math.sin(e.t * 0.8 + e.drift) * 70 * dt; }
+      else e.y += 160 * dt;
+      // escudo gira lentamente em direção ao jogador
+      const want = Math.atan2(p.y - e.y, p.x - e.x);
+      e.sAng += U.clamp(U.angDiff(e.sAng, want), -1.1 * dt, 1.1 * dt);
+      // regeneração do escudo
+      e.sRegen -= dt;
+      if (e.sRegen <= 0 && e.sHp < e.sMax) e.sHp = Math.min(e.sMax, e.sHp + e.sMax * 0.25 * dt);
+      // leque de 5 tiros mirados
+      e.fireT -= dt * Game.fireMult();
+      if (e.fireT <= 0 && e.y > 60) {
+        e.fireT = 2.8;
+        for (let i = -2; i <= 2; i++) Bullets.enemyShot(e.x, e.y + 30, want + i * 0.2, 330, 'eOrb');
+      }
+    },
+    // retorna true se o projétil foi bloqueado pelo escudo
+    blocks(e, b) {
+      if (e.sHp <= 0) return false;
+      const a = Math.atan2(b.y - e.y, b.x - e.x);
+      return Math.abs(U.angDiff(e.sAng, a)) < 1.05 && U.dist2(b.x, b.y, e.x, e.y) < (e.r + 34) * (e.r + 34);
+    },
+    drawExtra(ctx, e) {
+      if (e.sHp <= 0) return;
+      const k = e.sHp / e.sMax;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = e.sFlash > 0 ? '#ffffff' : C.cyan; ctx.lineWidth = 6 + k * 6; ctx.globalAlpha = 0.35 + k * 0.6;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 24, e.sAng - 1.05, e.sAng + 1.05); ctx.stroke();
+      ctx.lineWidth = 2; ctx.globalAlpha *= 0.6;
+      ctx.beginPath(); ctx.arc(e.x, e.y, e.r + 34, e.sAng - 0.9, e.sAng + 0.9); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    }
+  }
+  // Fases 2+: até 40 tipos (8 por mundo), incluindo bosses.
+};
+
+const Enemies = {
+  pool: new Pool(() => ({}), 80),
+  reset() { this.pool.clear(); },
+  spawn(type, x, y, o) {
+    o = o || {};
+    const d = ENEMY_TYPES[type], e = this.pool.spawn();
+    e.type = type; e.def = d; e.x = x; e.y = y; e.t = 0; e.rot = 0; e.flash = 0; e.sFlash = 0;
+    e.r = d.r; e.hp = e.maxHp = d.hp * Game.hpMult(); e.trailT = 0;
+    d.init(e, o);
+    return e;
+  },
+  count() { return this.pool.list.length; },
+  update(dt) {
+    const W = View.W, H = View.H;
+    for (const e of this.pool.list) {
+      if (!e.active) continue;
+      e.t += dt; e.flash -= dt; e.sFlash -= dt;
+      e.def.update(e, dt);
+      if (e.def.trail && (e.trailT -= dt) <= 0) {
+        e.trailT = 0.03 / FX.q();
+        const a = (e.rot || 0) + Math.PI / 2;
+        FX.part(e.x + Math.cos(a) * 26, e.y + Math.sin(a) * 26, Math.cos(a) * 120, Math.sin(a) * 120, 0.22, 10, e.def.trail, 'glow', 0.9);
+      }
+      // saiu da tela?
+      if (e.y > H + 160 || e.y < -500 || e.x < -260 || e.x > W + 260) e.active = false;
+    }
+  },
+  // aplica dano; retorna true se matou
+  damage(e, dmg, silent) {
+    if (!e.active) return false;
+    e.hp -= dmg; e.flash = 0.07;
+    Game.player.ability = Math.min(100, Game.player.ability + dmg * 0.25);
+    if (!silent) FX.text(e.x, e.y - e.r, Math.round(dmg * 10), dmg >= 2 ? C.gold : '#ffffff', dmg >= 2 ? 24 : 18, 0.55);
+    if (e.hp <= 0) { this.kill(e); return true; }
+    AudioSys.sfx('hit');
+    return false;
+  },
+  kill(e) {
+    e.active = false;
+    const d = e.def, R = Game.run, p = Game.player;
+    FX.explode(e.x, e.y, d.boom, d.color);
+    FX.shake(3 + d.boom * 4, 0.12 + d.boom * 0.08);
+    if (d.boom >= 1.4) FX.hitStop(0.045);
+    AudioSys.sfx('explode', d.boom);
+    // combo e pontuação
+    R.combo++; R.comboT = 2.6; R.maxCombo = Math.max(R.maxCombo, R.combo);
+    const mult = Game.comboMult();
+    const pts = Math.round(d.score * mult * Game.diff.score);
+    R.score += pts; R.kills++;
+    FX.text(e.x, e.y, '+' + pts + (mult > 1 ? ' x' + mult.toFixed(1) : ''), mult > 1 ? C.yellow : C.cyan, mult > 1 ? 26 : 20, 0.9);
+    // XP, habilidade e drops
+    Game.addXP(d.xp);
+    p.ability = Math.min(100, p.ability + d.ab);
+    for (let i = 0; i < d.coins; i++) Pickups.spawnCoin(e.x, e.y);
+    if (Math.random() < d.drop * (Game.diff.key === 'easy' ? 1.5 : 1)) Pickups.spawnPowerup(e.x, e.y);
+  },
+  draw(ctx) {
+    for (const e of this.pool.list) {
+      const d = e.def;
+      const white = e.flash > 0 && !!Sprites.img[d.spr + '_w'];
+      let spr = d.spr;
+      if (e.type === 'kamikaze' && e.state >= 1 && (e.state === 2 || Math.floor(e.t * 14) % 2 === 0)) spr = 'kamikazeHot';
+      // linha de aviso do kamikaze
+      if (e.type === 'kamikaze' && e.state === 1) {
+        ctx.save(); ctx.strokeStyle = C.red; ctx.globalAlpha = 0.35 + Math.sin(e.t * 30) * 0.2;
+        ctx.setLineDash([14, 12]); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.aimX, e.aimY); ctx.stroke(); ctx.restore();
+      }
+      Sprites.draw(ctx, spr, e.x, e.y, e.rot, 1, white && spr === d.spr);
+      if (d.drawExtra) d.drawExtra(ctx, e);
+      // barra de vida dos inimigos resistentes
+      if (d.bar && e.hp < e.maxHp) {
+        const w = 70, k = Math.max(0, e.hp / e.maxHp);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 22, w, 7);
+        ctx.fillStyle = k > 0.5 ? C.green : k > 0.25 ? C.yellow : C.red; ctx.fillRect(e.x - w / 2, e.y - e.r - 22, w * k, 7);
+      }
+    }
+  }
+};
+
+/* ============================ COLETÁVEIS (moedas e power-ups) ============================ */
+const Pickups = {
+  pool: new Pool(() => ({}), 150),
+  reset() { this.pool.clear(); },
+  spawnCoin(x, y) {
+    const c = this.pool.spawn();
+    const a = Math.random() * 6.28, s = U.rand(80, 260);
+    c.kind = 'coin'; c.x = x; c.y = y; c.vx = Math.cos(a) * s; c.vy = Math.sin(a) * s - 60; c.t = 0; c.life = 10;
+  },
+  spawnPowerup(x, y, kind) {
+    if (!kind) {
+      let tot = 0; for (const k in POWERUPS) tot += POWERUPS[k].w;
+      let r = Math.random() * tot;
+      for (const k in POWERUPS) { r -= POWERUPS[k].w; if (r <= 0) { kind = k; break; } }
+    }
+    const c = this.pool.spawn();
+    c.kind = kind; c.x = x; c.y = y; c.vx = U.rand(-40, 40); c.vy = -120; c.t = 0; c.life = 12;
+  },
+  update(dt) {
+    const p = Game.player;
+    for (const c of this.pool.list) {
+      c.t += dt; c.life -= dt;
+      if (c.life <= 0) { c.active = false; continue; }
+      const dx = p.x - c.x, dy = p.y - c.y, d = Math.hypot(dx, dy);
+      const magnet = c.kind === 'coin' ? 240 : 150;
+      if (p.alive && d < magnet) {
+        // ímã: acelera em direção ao jogador
+        const f = (1 - d / magnet) * 4200 * dt;
+        c.vx += dx / d * f; c.vy += dy / d * f;
+        c.vx *= 0.9; c.vy *= 0.9;
+      } else {
+        c.vx *= 0.96; c.vy = U.lerp(c.vy, c.kind === 'coin' ? 140 : 110, dt * 2);
+      }
+      c.x += c.vx * dt; c.y += c.vy * dt;
+      if (p.alive && d < 46) { this.collect(c); c.active = false; }
+      else if (c.y > View.H + 50) c.active = false;
+    }
+  },
+  collect(c) {
+    const p = Game.player, R = Game.run;
+    if (c.kind === 'coin') { R.coins++; AudioSys.sfx('coin'); FX.part(c.x, c.y, 0, 0, 0.2, 20, C.gold, 'glow', 1); return; }
+    const d = POWERUPS[c.kind];
+    switch (c.kind) {
+      case 'life': p.lives = Math.min(9, p.lives + 1); break;
+      case 'rapid': p.rapid = 9; break;
+      case 'shield': p.shield = 15; break;
+      case 'double': p.double = 9; break;
+      case 'weapon':
+        if (p.weapon.lvl < 5) p.weapon.lvl++;
+        else { R.score += 2000; FX.text(p.x, p.y - 80, '+2000', C.gold, 26, 1); }
+        break;
+      case 'bomb': p.bombs = Math.min(9, p.bombs + 1); break;
+    }
+    R.powerups++;
+    FX.text(p.x, p.y - 70, d.name + (c.kind === 'weapon' ? ' LV' + p.weapon.lvl : ''), d.color, 24, 1.2);
+    FX.ring(c.x, c.y, 10, 110, 0.35, d.color, 6);
+    AudioSys.sfx('powerup');
+  },
+  draw(ctx) {
+    for (const c of this.pool.list) {
+      if (c.life < 3 && Math.floor(c.t * 10) % 2 === 0) continue; // pisca antes de sumir
+      if (c.kind === 'coin') {
+        const sx = Math.abs(Math.cos(c.t * 6)); // giro da moeda
+        ctx.save(); ctx.translate(c.x, c.y); ctx.scale(0.3 + sx * 0.7, 1); ctx.drawImage(Sprites.img.coin, -20, -20); ctx.restore();
+      } else {
+        Sprites.draw(ctx, 'pu_' + c.kind, c.x, c.y, Math.sin(c.t * 3) * 0.15, 1 + Math.sin(c.t * 6) * 0.06);
+      }
+    }
+  }
+};
+
+/* ============================ DIRETOR DE ONDAS ============================
+   Monta cada onda com "padrões" de formação, gastando um orçamento
+   que cresce com o número da onda. (Fase 1: modo Arcade de prévia.) */
+const PATTERNS = {
+  droneLine: { cost: 5, min: 1, run(D) {
+    const x0 = U.rand(0.25, 0.75) * View.W, amp = U.rand(100, 220);
+    for (let i = 0; i < 5; i++) D.at(i * 0.32, () => Enemies.spawn('drone', x0, -60, { amp, phase: 0 }));
+  } },
+  droneV: { cost: 7, min: 2, run(D) {
+    const cx = View.W / 2;
+    for (let i = -3; i <= 3; i++) D.at(Math.abs(i) * 0.22, () => Enemies.spawn('drone', cx + i * (View.W * 0.08), -60, { amp: 40, freq: 3, phase: i, vy: 200 }));
+  } },
+  droneSides: { cost: 6, min: 2, run(D) {
+    for (let i = 0; i < 4; i++) {
+      D.at(i * 0.4, () => Enemies.spawn('drone', View.W * 0.15, -60, { amp: 90, phase: 0 }));
+      D.at(i * 0.4, () => Enemies.spawn('drone', View.W * 0.85, -60, { amp: 90, phase: Math.PI }));
+    }
+  } },
+  chaserPair: { cost: 4, min: 2, run(D) {
+    D.at(0, () => Enemies.spawn('chaser', View.W * 0.1, -50));
+    D.at(0.3, () => Enemies.spawn('chaser', View.W * 0.9, -50));
+  } },
+  chaserSwarm: { cost: 8, min: 6, run(D) {
+    for (let i = 0; i < 5; i++) D.at(i * 0.25, () => Enemies.spawn('chaser', U.rand(0.1, 0.9) * View.W, -50));
+  } },
+  kamikazeTrio: { cost: 6, min: 3, run(D) {
+    for (let i = 0; i < 3; i++) D.at(i * 0.45, () => Enemies.spawn('kamikaze', View.W * (0.25 + i * 0.25), -50, { ty: View.H * U.rand(0.14, 0.3) }));
+  } },
+  turretDuo: { cost: 8, min: 4, run(D) {
+    D.at(0, () => Enemies.spawn('turret', View.W * 0.25, -70, { ty: View.H * 0.17 }));
+    D.at(0.5, () => Enemies.spawn('turret', View.W * 0.75, -70, { ty: View.H * 0.17 }));
+  } },
+  shieldEscort: { cost: 9, min: 5, run(D) {
+    D.at(0, () => Enemies.spawn('shielded', View.W / 2, -80));
+    D.at(1.0, () => Enemies.spawn('drone', View.W * 0.3, -60, { amp: 60 }));
+    D.at(1.0, () => Enemies.spawn('drone', View.W * 0.7, -60, { amp: 60, phase: Math.PI }));
+  } }
+};
+
+const Director = {
+  wave: 0, t: 0, events: [], cursor: 0, state: 'idle', timer: 0,
+  reset() { this.wave = 0; this.events = []; this.state = 'idle'; this.timer = 1.2; },
+  at(delay, fn) { this.events.push({ t: this.cursor + delay, fn }); },
+  nextWave() {
+    const w = ++this.wave;
+    Game.run.wave = w;
+    this.t = 0; this.cursor = 0.8; this.events = [];
+    const elite = w % 5 === 0;
+    const list = [];
+    if (w === 1) list.push('droneLine', 'droneLine', 'chaserPair');
+    else {
+      let budget = 6 + w * 2.4 + (elite ? 10 : 0);
+      const avail = Object.keys(PATTERNS).filter(k => PATTERNS[k].min <= w);
+      if (elite) { list.push('turretDuo', 'shieldEscort'); budget -= 17; }
+      let guard = 50;
+      while (budget > 3 && guard-- > 0) {
+        const k = U.pick(avail);
+        if (PATTERNS[k].cost > budget + 2) continue;
+        list.push(k); budget -= PATTERNS[k].cost;
+      }
+    }
+    for (const k of list) {
+      PATTERNS[k].run(this);
+      this.cursor += U.rand(2.2, 3.4) * Math.max(0.55, 1 - w * 0.03);
+    }
+    this.events.sort((a, b) => a.t - b.t);
+    this.state = 'spawning';
+    Game.banner(elite ? 'ONDA ' + w + ' · ELITE' : 'ONDA ' + w, elite ? 'Torretas e escudos à frente!' : '', elite ? C.orange : C.cyan, 1.8);
+    AudioSys.sfx('wave');
+  },
+  update(dt) {
+    if (this.state === 'idle' || this.state === 'clear') {
+      this.timer -= dt;
+      if (this.timer <= 0) this.nextWave();
+      return;
+    }
+    this.t += dt;
+    while (this.events.length && this.events[0].t <= this.t) this.events.shift().fn();
+    if (!this.events.length && Enemies.count() === 0) {
+      // onda completa: bônus
+      const bonus = 250 * this.wave;
+      Game.run.score += bonus;
+      Game.banner('ONDA COMPLETA!', 'BÔNUS +' + U.fmt(bonus), C.green, 1.6);
+      this.state = 'clear'; this.timer = 2.4;
+    }
+  }
+};
+
+/* ============================ HUD ============================ */
+const HUD = {
+  // botões virtuais de toque (posições dependem da orientação)
+  buttons() {
+    const W = View.W - View.safe.r, H = View.H - View.safe.b, T = View.safe.t;
+    if (View.portrait) return [
+      { id: 'special', x: W - 120, y: H - 300, r: 78, label: 'BOMBA' },
+      { id: 'ability', x: W - 120, y: H - 480, r: 66, label: 'OVER' },
+      { id: 'pause', x: W - 70, y: 210 + T, r: 46, label: 'II' }
+    ];
+    return [
+      { id: 'special', x: W - 130, y: H - 150, r: 82, label: 'BOMBA' },
+      { id: 'ability', x: W - 320, y: H - 110, r: 66, label: 'OVER' },
+      { id: 'pause', x: W - 70, y: 170 + T, r: 46, label: 'II' }
+    ];
+  },
+  touchButtonAt(x, y) {
+    if (!Input.touchMode) return null;
+    for (const b of this.buttons()) if (U.dist2(x, y, b.x, b.y) < (b.r + 14) * (b.r + 14)) return b.id;
+    return null;
+  },
+  draw(ctx) {
+    const W = View.W, H = View.H, R = Game.run, p = Game.player, sf = View.safe;
+    const pad = 30 + sf.l, rpad = 30 + sf.r;
+    ctx.save(); ctx.translate(0, sf.t);
+    // ---- barra superior ----
+    const g = ctx.createLinearGradient(0, 0, 0, 130);
+    g.addColorStop(0, 'rgba(5,1,15,0.85)'); g.addColorStop(1, 'rgba(5,1,15,0)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 130);
+    // score e recorde
+    txt(ctx, 'SCORE', pad, 40, 16, C.pink);
+    txt(ctx, U.fmt(R.score), pad, 84, 34, '#ffffff', 'left', F1, 10);
+    const best = Math.max(Game.best, R.score);
+    txt(ctx, 'RECORDE ' + U.fmt(best), pad, 116, 14, R.score > Game.best && Game.best > 0 ? C.yellow : C.gray);
+    // onda + timer (centro)
+    const cx = View.portrait ? W - rpad : W / 2, al = View.portrait ? 'right' : 'center';
+    txt(ctx, 'ONDA ' + R.wave + ' · ' + Game.diff.name, cx, 40, 16, Game.diff.color, al);
+    txt(ctx, U.time(R.time), cx, 84, 30, '#ffffff', al, F2);
+    // vidas e moedas (direita; em retrato vão para a segunda linha)
+    const rx = W - rpad, ry = View.portrait ? 150 : 40;
+    const lives = Math.max(0, p.lives);
+    if (lives <= 5) for (let i = 0; i < lives; i++) ctx.drawImage(Sprites.img.player, rx - 40 - i * 46 - (View.portrait ? 0 : 0), ry - 34, 44, 44);
+    else { ctx.drawImage(Sprites.img.player, rx - 130, ry - 34, 44, 44); txt(ctx, 'x' + lives, rx, ry, 22, '#fff', 'right'); }
+    if (View.portrait) {
+      ctx.drawImage(Sprites.img.coin, pad - 6, ry - 30, 34, 34);
+      txt(ctx, U.fmt(Save.data.coins + R.coins), pad + 34, ry, 20, C.gold);
+    } else {
+      ctx.drawImage(Sprites.img.coin, rx - 220, ry + 22, 34, 34);
+      txt(ctx, U.fmt(Save.data.coins + R.coins), rx, ry + 50, 20, C.gold, 'right');
+    }
+    // ---- power-ups ativos ----
+    let px = pad, py = View.portrait ? 200 : 150;
+    const timers = [['rapid', p.rapid, 9], ['double', p.double, 9], ['shield', p.shield, 15]];
+    for (const [k, v, max] of timers) {
+      if (v <= 0) continue;
+      Sprites.draw(ctx, 'pu_' + k, px + 24, py, 0, 0.55);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(px + 52, py - 4, 90, 8);
+      ctx.fillStyle = POWERUPS[k].color; ctx.fillRect(px + 52, py - 4, 90 * (v / max), 8);
+      py += 50;
+    }
+    ctx.restore();
+    // ---- canto inferior esquerdo: nível, XP, overdrive, bombas, arma ----
+    const by = H - 40 - sf.b, bw = View.portrait ? 380 : 420;
+    // nível + XP
+    txt(ctx, 'LV ' + R.level, pad, by - 120, 22, C.cyan, 'left', F1, 8);
+    txt(ctx, WEAPONS[p.weapon.id].name + ' LV' + p.weapon.lvl, pad + 130, by - 120, 14, C.purple);
+    this.bar(ctx, pad, by - 108, bw, 12, R.xp / R.xpNext, C.cyan, 'XP');
+    // overdrive (habilidade)
+    const ready = p.ability >= 100;
+    const oc = p.overdrive > 0 ? C.pink : ready ? (Math.floor(Game.t * 6) % 2 ? C.pink : '#fff') : C.pink;
+    this.bar(ctx, pad, by - 60, bw, 16, p.overdrive > 0 ? p.overdrive / 6 : p.ability / 100, oc, '');
+    const key = Input.touchMode ? 'OVER' : Save.data.settings.keys ? 'E' : 'S';
+    txt(ctx, p.overdrive > 0 ? 'OVERDRIVE ATIVO' : ready ? 'OVERDRIVE PRONTO [' + key + ']' : 'OVERDRIVE', pad, by - 70, 12, oc);
+    // bombas
+    txt(ctx, 'BOMBAS', pad, by + 2, 14, C.pink);
+    for (let i = 0; i < Math.min(9, p.bombs); i++) {
+      ctx.fillStyle = C.pink; ctx.beginPath(); ctx.arc(pad + 130 + i * 30, by - 4, 10, 0, 6.283); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(pad + 127 + i * 30, by - 7, 3, 0, 6.283); ctx.fill();
+    }
+    // ---- combo ----
+    if (R.combo >= 2) {
+      const mx = W - rpad, my = View.portrait ? H * 0.4 : H * 0.42;
+      const m = Game.comboMult();
+      const pulse = 1 + Math.max(0, R.comboT - 2.3) * 0.6;
+      txt(ctx, R.combo + ' COMBO', mx, my, Math.round(28 * pulse), m >= 3 ? C.yellow : C.cyan, 'right', F1, 12);
+      txt(ctx, 'x' + m.toFixed(1), mx, my + 46, 30, m >= 3 ? C.orange : C.pink, 'right', F2);
+      ctx.fillStyle = 'rgba(255,255,255,0.15)'; ctx.fillRect(mx - 200, my + 62, 200, 6);
+      ctx.fillStyle = C.yellow; ctx.fillRect(mx - 200, my + 62, 200 * (R.comboT / 2.6), 6);
+    }
+    // ---- botões de toque ----
+    if (Input.touchMode) this.drawTouch(ctx, p);
+  },
+  bar(ctx, x, y, w, h, k, color, label) {
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = color; ctx.fillRect(x, y, w * U.clamp(k, 0, 1), h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+    if (label) txt(ctx, label, x + w + 12, y + h, 12, color);
+  },
+  drawTouch(ctx, p) {
+    for (const b of this.buttons()) {
+      const on = !!Input.touchBtn[b.id];
+      let col = C.cyan, k = 1;
+      if (b.id === 'special') { col = C.pink; if (p.bombs <= 0) k = 0.35; }
+      if (b.id === 'ability') { col = C.purple; k = p.ability >= 100 ? 1 : 0.4; }
+      ctx.globalAlpha = (on ? 0.5 : 0.25) * k + 0.1;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, 6.283); ctx.fill();
+      ctx.globalAlpha = 0.8 * k + 0.2; ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.stroke();
+      if (b.id === 'ability' && p.ability < 100) {
+        ctx.strokeStyle = C.pink; ctx.lineWidth = 6;
+        ctx.beginPath(); ctx.arc(b.x, b.y, b.r + 8, -Math.PI / 2, -Math.PI / 2 + 6.283 * p.ability / 100); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      txt(ctx, b.label, b.x, b.y + 2, b.id === 'pause' ? 22 : 16, '#fff', 'center', F1, 0, 'middle');
+      if (b.id === 'special') txt(ctx, 'x' + p.bombs, b.x, b.y + 34, 14, '#fff', 'center', F1, 0, 'middle');
+    }
+  }
+};
+
+/* ============================ MENUS ============================
+   Telas descritas como dados: cada item tem label, valor opcional,
+   ação (confirmar) e left/right (ajustes). Funciona com teclado,
+   gamepad, mouse e toque. */
+const S = () => Save.data.settings;
+const Screens = {
+  main: () => ({
+    logo: true,
+    items: [
+      { label: 'JOGAR', desc: 'Modo Arcade (prévia jogável da Fase 1)', action: () => Menu.open('difficulty') },
+      { label: 'MODOS DE JOGO', desc: 'Campanha, Infinite, Survivor, Boss Rush, Daily, Galaxy...', action: () => Menu.open('modes') },
+      { label: 'RECORDES', desc: 'Top 10 do modo Arcade', action: () => Menu.open('records') },
+      { label: 'CONFIGURAÇÕES', desc: 'Volume, partículas, controles e nome do piloto', action: () => Menu.open('settings') },
+      { label: 'COMO JOGAR', desc: 'Controles de teclado, gamepad e toque', action: () => Menu.open('help') },
+      { label: 'CRÉDITOS', desc: 'Tribute to Marcelo — AI Professor', action: () => Menu.open('credits') }
+    ]
+  }),
+  difficulty: () => ({
+    title: 'DIFICULDADE',
+    items: Object.values(CFG.DIFFICULTY).map(d => ({
+      label: d.name, color: d.color, desc: d.desc,
+      action: () => { Save.data.lastDiff = d.key; Save.save(); Game.start(d.key); }
+    })).concat([{ label: 'VOLTAR', action: () => Menu.back() }]),
+    selKey: () => Object.keys(CFG.DIFFICULTY).indexOf(Save.data.lastDiff || 'normal')
+  }),
+  modes: () => ({
+    title: 'MODOS DE JOGO',
+    items: [
+      { label: 'ARCADE', tag: 'JOGAR', desc: 'Ondas infinitas com os 5 primeiros inimigos', action: () => Menu.open('difficulty') },
+      { label: 'CAMPANHA', tag: 'FASE 2', disabled: true, desc: '5 mundos · 16 bosses · modo história' },
+      { label: 'INFINITE', tag: 'FASE 3', disabled: true, desc: 'Sobreviva o máximo possível' },
+      { label: 'SURVIVOR', tag: 'FASE 3', disabled: true, desc: 'XP, level up e escolha de upgrades' },
+      { label: 'BOSS RUSH', tag: 'FASE 3', disabled: true, desc: 'Todos os bosses em sequência' },
+      { label: 'DAILY CHALLENGE', tag: 'FASE 3', disabled: true, desc: 'Desafio diário com semente pela data' },
+      { label: 'GALAXY EXPLORER', tag: 'FASE 5', disabled: true, desc: '100 setores, facções, quests e frota' },
+      { label: 'MULTIPLAYER LOCAL', tag: 'FASE 6', disabled: true, desc: '2P co-op e PvP' },
+      { label: 'VOLTAR', action: () => Menu.back() }
+    ],
+    compact: true
+  }),
+  records: () => {
+    const list = Save.data.records.arcade || [];
+    const lines = list.length ? list.map((r, i) => [
+      String(i + 1).padStart(2, ' ') + '. ' + (r.name || '---').padEnd(10, ' ') + ' ' + U.fmt(r.score).padStart(11, ' '),
+      'ONDA ' + r.wave + ' · ' + (CFG.DIFFICULTY[r.diff] ? CFG.DIFFICULTY[r.diff].name : '')
+    ]) : [['Nenhum recorde ainda. Vá jogar!', '']];
+    return { title: 'RECORDES · ARCADE', table: lines, items: [{ label: 'VOLTAR', action: () => Menu.back() }] };
+  },
+  settings: () => {
+    const vol = (k, d) => () => { S()[k] = U.clamp(S()[k] + d * 10, 0, 100); AudioSys.applyVolumes(); Save.save(); AudioSys.sfx('move'); };
+    const cyc = (k, n, d) => () => { S()[k] = (S()[k] + d + n) % n; Save.save(); };
+    return {
+      title: 'CONFIGURAÇÕES', compact: true,
+      items: [
+        { label: 'VOLUME GERAL', value: () => S().vol + '%', left: vol('vol', -1), right: vol('vol', 1) },
+        { label: 'MÚSICA', value: () => S().music + '%', left: vol('music', -1), right: vol('music', 1) },
+        { label: 'EFEITOS', value: () => S().sfx + '%', left: vol('sfx', -1), right: vol('sfx', 1) },
+        { label: 'PARTÍCULAS', value: () => ['BAIXA', 'MÉDIA', 'ALTA'][S().particles], left: cyc('particles', 3, -1), right: cyc('particles', 3, 1), desc: 'Use BAIXA em aparelhos mais antigos' },
+        { label: 'TREMOR DE TELA', value: () => S().shake ? 'LIGADO' : 'DESLIGADO', left: cyc('shake', 2, 1), right: cyc('shake', 2, 1) },
+        { label: 'TIRO AUTOMÁTICO', value: () => ['DESLIGADO', 'SÓ TOQUE', 'SEMPRE'][S().autofire], left: cyc('autofire', 3, -1), right: cyc('autofire', 3, 1), desc: 'SÓ TOQUE: atira sozinho enquanto o dedo está na tela' },
+        { label: 'TECLADO', value: () => ['CLÁSSICO', 'WASD'][S().keys], left: cyc('keys', 2, 1), right: cyc('keys', 2, 1),
+          desc: () => S().keys ? 'WASD move · ESPAÇO atira · Q/SHIFT bomba · E overdrive' : 'SETAS movem · ESPAÇO atira · A bomba · S overdrive' },
+        { label: 'NOME DO PILOTO', value: () => Save.data.name, action: () => {
+          const n = window.prompt('Nome do piloto (até 10 letras):', Save.data.name);
+          if (n !== null && n.trim()) { Save.data.name = n.trim().toUpperCase().slice(0, 10); Save.save(); }
+        } },
+        { label: 'RESETAR RECORDES', color: C.red, action: () => Menu.open('confirmReset') },
+        { label: 'VOLTAR', action: () => Menu.back() }
+      ]
+    };
+  },
+  confirmReset: () => ({
+    title: 'APAGAR RECORDES?',
+    text: ['Todos os recordes e estatísticas serão apagados.', 'Moedas e configurações serão mantidas.'],
+    items: [
+      { label: 'NÃO, VOLTAR', action: () => Menu.back() },
+      { label: 'SIM, APAGAR', color: C.red, action: () => {
+        Save.data.records = { arcade: [] }; Save.data.stats = Save.defaults().stats; Save.save();
+        Game.best = 0; Menu.back(); Menu.toast('Recordes apagados');
+      } }
+    ]
+  }),
+  help: () => ({
+    title: 'COMO JOGAR',
+    text: [
+      'TECLADO (CLÁSSICO): SETAS movem · ESPAÇO atira',
+      'A = BOMBA · S = OVERDRIVE · P = PAUSA',
+      'TECLADO (WASD): WASD move · Q/SHIFT bomba · E overdrive',
+      'Sempre: Z atira · X bomba · C overdrive · ESC pausa',
+      '',
+      'GAMEPAD: analógico/D-pad move · A atira',
+      'B bomba · X/Y overdrive · START pausa',
+      '',
+      'TOQUE: arraste em qualquer lugar e a nave segue o dedo.',
+      'Tiro automático enquanto toca. Botões BOMBA e OVER.',
+      '',
+      'Só o núcleo branco da nave colide com tiros!',
+      'Encadeie abates para subir o COMBO e o multiplicador.'
+    ],
+    items: [{ label: 'VOLTAR', action: () => Menu.back() }]
+  }),
+  credits: () => ({
+    title: 'CRÉDITOS',
+    text: [
+      "RAFA PAOLI'S SHOOTER — REMASTERED",
+      '',
+      'Tribute to Marcelo — AI Professor',
+      'Obrigado por ensinar que máquinas também aprendem.',
+      '',
+      'Game design original: Rafa Paoli',
+      'Remake: motor, arte e áudio 100% gerados por código',
+      'HTML5 · Canvas 2D · Web Audio · IndexedDB',
+      '',
+      'Versão ' + CFG.VERSION
+    ],
+    items: [{ label: 'VOLTAR', action: () => Menu.back() }]
+  }),
+  pause: () => ({
+    title: 'PAUSA', overlay: true,
+    items: [
+      { label: 'CONTINUAR', action: () => Game.resume() },
+      { label: 'REINICIAR', action: () => Game.start(Game.diff.key) },
+      { label: 'CONFIGURAÇÕES', action: () => Menu.open('settings') },
+      { label: 'SAIR PARA O MENU', action: () => Game.toMenu(true) }
+    ],
+    onBack: () => Game.resume()
+  }),
+  gameover: () => {
+    const R = Game.run;
+    return {
+      title: 'GAME OVER', overlay: true, titleColor: C.red,
+      text: [
+        (R.rank === 0 ? '★ NOVO RECORDE! ★' : R.rank > 0 && R.rank < 10 ? 'TOP 10: ' + (R.rank + 1) + 'º LUGAR' : ''),
+        'SCORE ' + U.fmt(R.score),
+        'ONDA ' + R.wave + ' · LV ' + R.level + ' · ' + U.time(R.time),
+        'ABATES ' + R.kills + ' · COMBO MÁX ' + R.maxCombo,
+        'MOEDAS +' + R.coins
+      ],
+      items: [
+        { label: 'JOGAR NOVAMENTE', action: () => Game.start(Game.diff.key) },
+        { label: 'MENU PRINCIPAL', action: () => Game.toMenu(false) }
+      ],
+      onBack: () => Game.toMenu(false)
+    };
+  }
+};
+
+const Menu = {
+  name: '', cur: null, sel: 0, stack: [], anim: 0, rects: [], toastT: 0, toastS: '', pressIdx: -1,
+  open(name, push = true) {
+    if (push && this.name) this.stack.push(this.name);
+    this.name = name; this.cur = Screens[name]();
+    this.sel = this.cur.selKey ? Math.max(0, this.cur.selKey()) : 0;
+    while (this.cur.items[this.sel] && this.cur.items[this.sel].disabled) this.sel++;
+    this.anim = 0;
+  },
+  reset(name) { this.stack = []; this.name = ''; this.open(name, false); },
+  back() {
+    if (this.cur.onBack) { AudioSys.sfx('back'); return this.cur.onBack(); }
+    if (!this.stack.length) return;
+    const n = this.stack.pop();
+    this.name = n; this.cur = Screens[n](); this.sel = 0; this.anim = 0;
+    AudioSys.sfx('back');
+  },
+  toast(s) { this.toastS = s; this.toastT = 2; },
+  moveSel(d) {
+    const it = this.cur.items; let i = this.sel;
+    for (let k = 0; k < it.length; k++) { i = (i + d + it.length) % it.length; if (!it[i].disabled) break; }
+    if (i !== this.sel) { this.sel = i; AudioSys.sfx('move'); }
+  },
+  activate(i, side) {
+    const it = this.cur.items[i]; if (!it) return;
+    if (it.disabled) { AudioSys.sfx('denied'); this.toast('Disponível na ' + it.tag); return; }
+    if (side && (it.left || it.right)) { (side < 0 ? it.left : it.right)(); return; }
+    if (it.action) { AudioSys.sfx('select'); it.action(); }
+    else if (it.right) it.right();
+  },
+  update(dt) {
+    this.anim = Math.min(1, this.anim + dt * 4);
+    this.toastT -= dt;
+    if (Input.hit('up')) this.moveSel(-1);
+    if (Input.hit('down')) this.moveSel(1);
+    const it = this.cur.items[this.sel];
+    if (it && (it.left || it.right)) {
+      if (Input.hit('left') && it.left) it.left();
+      if (Input.hit('right') && it.right) it.right();
+    }
+    if (Input.hit('confirm')) this.activate(this.sel, 0);
+    else if (Input.hit('back') || (Input.hit('pause') && this.name === 'pause')) this.back();
+  },
+  itemAt(x, y) {
+    for (let i = 0; i < this.rects.length; i++) {
+      const r = this.rects[i];
+      if (r && x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return i;
+    }
+    return -1;
+  },
+  pointer(type, x, y) {
+    const i = this.itemAt(x, y);
+    if (type === 'hover' || type === 'drag') {
+      if (i >= 0 && !this.cur.items[i].disabled && i !== this.sel) { this.sel = i; if (type === 'hover') AudioSys.sfx('move'); }
+    } else if (type === 'down') {
+      this.pressIdx = i;
+      if (i >= 0 && !this.cur.items[i].disabled) this.sel = i;
+    } else if (type === 'up') {
+      if (i >= 0 && i === this.pressIdx) {
+        const r = this.rects[i], it = this.cur.items[i];
+        let side = 0;
+        if (it.left || it.right) { if (x < r.x + r.w * 0.4 && it.left) side = -1; else if (x > r.x + r.w * 0.6) side = 1; }
+        this.activate(i, side);
+      }
+      this.pressIdx = -1;
+    }
+  },
+  /* ---- desenho ---- */
+  draw(ctx) {
+    const W = View.W, H = View.H, m = this.cur, t = Game.t;
+    if (m.overlay || Game.state !== 'menu') { ctx.fillStyle = 'rgba(5,1,15,0.72)'; ctx.fillRect(0, 0, W, H); }
+    const ea = U.ease(this.anim);
+    let y;
+    if (m.logo) { this.drawLogo(ctx, W / 2, View.portrait ? 300 : 190); y = View.portrait ? 720 : 430; }
+    else {
+      const ty = View.portrait ? 260 : 130;
+      txt(ctx, m.title, W / 2, ty, View.portrait ? 50 : 56, m.titleColor || C.pink, 'center', F1, 24);
+      ctx.fillStyle = C.cyan; ctx.globalAlpha = 0.6; ctx.fillRect(W / 2 - 300 * ea, ty + 26, 600 * ea, 4); ctx.globalAlpha = 1;
+      y = ty + 110;
+    }
+    // texto livre (ajuda, créditos, game over)
+    if (m.text) {
+      const sz = View.portrait ? 22 : 24;
+      for (const line of m.text) {
+        if (line) txt(ctx, line, W / 2, y, line.startsWith('★') ? sz + 8 : sz, line.startsWith('★') ? C.yellow : line.startsWith('Tribute') ? C.cyan : '#e8e0ff', 'center', F1, line.startsWith('★') ? 14 : 0);
+        y += sz * 1.75;
+      }
+      y += 30;
+    }
+    // tabela (recordes)
+    if (m.table) {
+      const sz = View.portrait ? 22 : 26;
+      m.table.forEach((r, i) => {
+        txt(ctx, r[0], W / 2, y, sz, i === 0 ? C.yellow : '#ffffff', 'center', "'Press Start 2P', monospace");
+        if (r[1]) txt(ctx, r[1], W / 2, y + 28, 13, C.gray, 'center');
+        y += sz + 42;
+      });
+      y += 20;
+    }
+    // itens
+    const compact = m.compact;
+    const gap = compact ? (View.portrait ? 96 : 74) : (View.portrait ? 116 : 84);
+    const size = compact ? (View.portrait ? 30 : 28) : (View.portrait ? 38 : 36);
+    const iw = View.portrait ? 960 : 1000;
+    this.rects = [];
+    m.items.forEach((it, i) => {
+      const sel = i === this.sel, iy = y + i * gap + (1 - ea) * 40 * (i + 1);
+      const r = { x: W / 2 - iw / 2, y: iy - gap / 2 + 4, w: iw, h: gap - 8 };
+      this.rects[i] = r;
+      ctx.globalAlpha = ea;
+      if (sel) {
+        ctx.fillStyle = 'rgba(255,43,214,0.16)'; rrect(ctx, r.x, r.y, r.w, r.h, 14); ctx.fill();
+        ctx.strokeStyle = C.pink; ctx.lineWidth = 3;
+        if (Save.data.settings.particles > 0) { ctx.shadowColor = C.pink; ctx.shadowBlur = 18; }
+        ctx.stroke(); ctx.shadowBlur = 0;
+        // seta animada
+        const ax = r.x + 34 + Math.sin(t * 8) * 6;
+        ctx.fillStyle = C.cyan; ctx.beginPath(); ctx.moveTo(ax, iy - 12); ctx.lineTo(ax + 16, iy); ctx.lineTo(ax, iy + 12); ctx.fill();
+      }
+      const col = it.disabled ? '#5a5470' : (it.color || (sel ? '#ffffff' : '#c9bfff'));
+      if (it.value) {
+        txt(ctx, it.label, r.x + 70, iy, size * 0.82, col, 'left', F1, 0, 'middle');
+        const v = it.value();
+        txt(ctx, v, r.x + r.w - 70, iy, size * 0.82, sel ? C.cyan : '#9fe9ff', 'right', F1, 0, 'middle');
+        if (it.left) {
+          const vw = (ctx.font = (size * 0.82) + 'px ' + F1, ctx.measureText(v).width);
+          ctx.fillStyle = sel ? C.pink : '#6a5a90';
+          const lx = r.x + r.w - 70 - vw - 30;
+          ctx.beginPath(); ctx.moveTo(lx, iy); ctx.lineTo(lx + 14, iy - 11); ctx.lineTo(lx + 14, iy + 11); ctx.fill();
+          const rx = r.x + r.w - 52;
+          ctx.beginPath(); ctx.moveTo(rx + 14, iy); ctx.lineTo(rx, iy - 11); ctx.lineTo(rx, iy + 11); ctx.fill();
+        }
+      } else {
+        txt(ctx, it.label, W / 2, iy, sel ? size + 2 : size, col, 'center', F1, sel ? 10 : 0, 'middle');
+        if (it.tag) {
+          const tc = it.disabled ? '#ffb020' : C.green;
+          txt(ctx, it.tag, r.x + r.w - 26, iy, 14, tc, 'right', F1, 0, 'middle');
+          if (it.disabled) this.lock(ctx, r.x + 40, iy);
+        }
+      }
+      ctx.globalAlpha = 1;
+    });
+    // descrição do item selecionado
+    const sit = m.items[this.sel];
+    if (sit && sit.desc) {
+      const d = typeof sit.desc === 'function' ? sit.desc() : sit.desc;
+      const dy = Math.min(H - 110, y + m.items.length * gap + 10);
+      txt(ctx, d, W / 2, dy, View.portrait ? 18 : 18, C.yellow, 'center');
+    }
+    // rodapé do menu principal
+    if (m.logo) {
+      txt(ctx, 'PILOTO: ' + Save.data.name + '   ·   RECORDE: ' + U.fmt(Save.best('arcade')) + '   ·   MOEDAS: ' + U.fmt(Save.data.coins), W / 2, H - 80, View.portrait ? 16 : 18, C.cyan, 'center');
+      txt(ctx, 'Tribute to Marcelo — AI Professor', W / 2, H - 40, 16, C.pink, 'center');
+      txt(ctx, 'v' + CFG.VERSION, W - 20, H - 14, 12, C.gray, 'right');
+    }
+    if (this.toastT > 0) {
+      ctx.globalAlpha = Math.min(1, this.toastT * 2);
+      ctx.fillStyle = 'rgba(20,6,40,0.92)'; rrect(ctx, W / 2 - 360, H - 200, 720, 70, 14); ctx.fill();
+      ctx.strokeStyle = C.yellow; ctx.lineWidth = 2; ctx.stroke();
+      txt(ctx, this.toastS, W / 2, H - 165, 20, C.yellow, 'center', F1, 0, 'middle');
+      ctx.globalAlpha = 1;
+    }
+  },
+  lock(ctx, x, y) {
+    ctx.strokeStyle = '#ffb020'; ctx.fillStyle = '#ffb020'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(x, y - 6, 8, Math.PI, 0); ctx.stroke();
+    ctx.fillRect(x - 11, y - 6, 22, 16);
+  },
+  drawLogo(ctx, x, y) {
+    const t = Game.t, por = View.portrait;
+    txt(ctx, "RAFA PAOLI'S", x, y - 70, por ? 38 : 40, C.cyan, 'center', F1, 16);
+    // "SHOOTER" com gradiente synthwave e camada de sombra deslocada
+    const sz = por ? 104 : 120;
+    ctx.font = sz + 'px ' + F1; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = C.purple; ctx.fillText('SHOOTER', x + 8, y + 68);
+    const g = ctx.createLinearGradient(0, y - 40, 0, y + 60);
+    g.addColorStop(0, '#fff6a8'); g.addColorStop(0.45, C.orange); g.addColorStop(0.55, C.pink); g.addColorStop(1, '#7a1fff');
+    ctx.fillStyle = g;
+    if (Save.data.settings.particles > 0) { ctx.shadowColor = C.pink; ctx.shadowBlur = 30; }
+    ctx.fillText('SHOOTER', x, y + 60); ctx.shadowBlur = 0;
+    // "REMASTERED" cromado
+    const g2 = ctx.createLinearGradient(0, y + 90, 0, y + 150);
+    g2.addColorStop(0, '#ffffff'); g2.addColorStop(0.5, C.cyan); g2.addColorStop(0.52, '#1a6080'); g2.addColorStop(1, '#bff9ff');
+    ctx.font = '900 ' + (por ? 54 : 64) + 'px ' + F2;
+    ctx.fillStyle = g2; ctx.fillText('— REMASTERED —', x, y + 145 + Math.sin(t * 2) * 3);
+  }
+};
+
+/* Fundo synthwave do menu: sol listrado, montanhas e grade em perspectiva */
+const MenuBG = {
+  draw(ctx) {
+    const W = View.W, H = View.H, t = Game.t;
+    const hz = H * (View.portrait ? 0.5 : 0.6);
+    const sky = ctx.createLinearGradient(0, 0, 0, hz);
+    sky.addColorStop(0, '#05010f'); sky.addColorStop(0.7, '#1c0538'); sky.addColorStop(1, '#4a0a52');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, W, hz);
+    if (Background.layers[1]) ctx.drawImage(Background.layers[1].img, 0, -H * 0.3);
+    // sol
+    const sr = View.portrait ? 300 : 260, sy = hz - sr * 0.35;
+    const sg = ctx.createLinearGradient(0, sy - sr, 0, sy + sr);
+    sg.addColorStop(0, '#ffe14d'); sg.addColorStop(0.5, '#ff6a3d'); sg.addColorStop(1, '#ff2bd6');
+    ctx.save();
+    ctx.beginPath(); ctx.arc(W / 2, sy, sr, 0, 6.283); ctx.clip();
+    ctx.fillStyle = sg; ctx.fillRect(W / 2 - sr, sy - sr, sr * 2, sr * 2);
+    ctx.fillStyle = '#1c0538';
+    for (let i = 0; i < 9; i++) {
+      const yy = sy + i * sr * 0.12 + ((t * 18) % (sr * 0.12)), hh = 3 + i * 2.2;
+      ctx.fillRect(W / 2 - sr, yy, sr * 2, hh);
+    }
+    ctx.restore();
+    // montanhas
+    ctx.fillStyle = '#12032a';
+    ctx.beginPath(); ctx.moveTo(0, hz);
+    for (let i = 0; i <= 24; i++) {
+      const xx = i / 24 * W, n = Math.sin(i * 1.7) * 0.5 + Math.sin(i * 0.63) * 0.5;
+      const dCenter = Math.abs(xx - W / 2) / (W / 2);
+      ctx.lineTo(xx, hz - (40 + Math.abs(n) * 160) * (0.3 + dCenter));
+    }
+    ctx.lineTo(W, hz); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = C.pink; ctx.globalAlpha = 0.5; ctx.lineWidth = 2; ctx.stroke(); ctx.globalAlpha = 1;
+    // chão + grade em perspectiva
+    const fg = ctx.createLinearGradient(0, hz, 0, H);
+    fg.addColorStop(0, '#2a0640'); fg.addColorStop(1, '#05010f');
+    ctx.fillStyle = fg; ctx.fillRect(0, hz, W, H - hz);
+    ctx.strokeStyle = C.pink; ctx.lineWidth = 2;
+    for (let i = -20; i <= 20; i++) {
+      ctx.globalAlpha = 0.5;
+      ctx.beginPath(); ctx.moveTo(W / 2 + i * 30, hz); ctx.lineTo(W / 2 + i * W * 0.14, H); ctx.stroke();
+    }
+    const off = (t * 0.6) % 1;
+    for (let i = 0; i < 14; i++) {
+      const k = (i + off) / 14, yy = hz + (H - hz) * k * k;
+      ctx.globalAlpha = 0.15 + k * 0.6;
+      ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(W, yy); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = C.pink; ctx.globalAlpha = 0.4; ctx.fillRect(0, hz - 1, W, 3); ctx.globalAlpha = 1;
+    // escurece atrás dos itens para leitura
+    ctx.fillStyle = 'rgba(5,1,15,0.35)'; ctx.fillRect(0, 0, W, H);
+  }
+};
+
+/* ============================ TELA DE CARREGAMENTO ============================ */
+const Loader = {
+  progress: 0, shown: 0, label: 'Iniciando...', done: false,
+  async run() {
+    const steps = [
+      ['Carregando fontes arcade', () => Promise.race([
+        Promise.all([document.fonts.load("20px 'Press Start 2P'"), document.fonts.load("900 20px 'Orbitron'")]).catch(() => {}),
+        new Promise(r => setTimeout(r, 2500))
+      ])],
+      ['Abrindo save (IndexedDB)', () => Save.init()],
+      ['Desenhando naves e inimigos', () => Sprites.build()],
+      ['Gerando a nebulosa', () => Background.build()],
+      ['Afinando sintetizadores', () => new Promise(r => setTimeout(r, 200))],
+      ['Calibrando controles', () => new Promise(r => setTimeout(r, 150))]
+    ];
+    for (let i = 0; i < steps.length; i++) {
+      this.label = steps[i][0];
+      await new Promise(r => setTimeout(r, 120)); // deixa a barra animar
+      await steps[i][1]();
+      this.progress = (i + 1) / steps.length;
+    }
+    PWA.setup();
+    Game.best = Save.best('arcade');
+    this.label = 'Pronto!';
+    this.done = true;
+  },
+  update(dt) {
+    this.shown = U.lerp(this.shown, this.progress, Math.min(1, dt * 6));
+    if (this.done && this.shown > 0.98 && Input.anyHit) {
+      AudioSys.unlock(); AudioSys.sfx('start');
+      Game.toMenu(false);
+    }
+  },
+  draw(ctx) {
+    const W = View.W, H = View.H, t = Game.t;
+    ctx.fillStyle = C.bg; ctx.fillRect(0, 0, W, H);
+    // estrelas em túnel (hiperespaço)
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 120; i++) {
+      const a = i * 2.399, z = ((i * 0.618 + t * 0.35) % 1), r = z * z * Math.max(W, H) * 0.7;
+      const x = W / 2 + Math.cos(a) * r, y = H / 2 + Math.sin(a) * r;
+      ctx.globalAlpha = z; ctx.strokeStyle = i % 3 ? C.cyan : C.pink; ctx.lineWidth = 1 + z * 3;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(W / 2 + Math.cos(a) * r * 0.9, H / 2 + Math.sin(a) * r * 0.9); ctx.stroke();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    // título
+    txt(ctx, "RAFA PAOLI'S SHOOTER", W / 2, H * 0.36, View.portrait ? 44 : 64, C.pink, 'center', F1, 28);
+    txt(ctx, 'REMASTERED', W / 2, H * 0.36 + 80, View.portrait ? 40 : 48, C.cyan, 'center', F2, 18);
+    // barra segmentada
+    const bw = Math.min(900, W - 160), bx = W / 2 - bw / 2, by = H * 0.58, seg = 30;
+    ctx.strokeStyle = C.cyan; ctx.lineWidth = 3; ctx.strokeRect(bx - 8, by - 8, bw + 16, 52);
+    const n = Math.floor(this.shown * seg + 0.001);
+    for (let i = 0; i < seg; i++) {
+      ctx.fillStyle = i < n ? (i % 2 ? C.pink : '#ff5ce0') : 'rgba(255,255,255,0.06)';
+      ctx.fillRect(bx + i * (bw / seg) + 2, by, bw / seg - 4, 36);
+    }
+    txt(ctx, Math.round(this.shown * 100) + '%', W / 2, by + 96, 26, '#ffffff', 'center');
+    txt(ctx, this.label.toUpperCase(), W / 2, by + 140, 16, C.gray, 'center');
+    if (this.done && this.shown > 0.98 && Math.floor(t * 2) % 2 === 0) {
+      txt(ctx, Input.touchMode || 'ontouchstart' in window ? 'TOQUE PARA COMEÇAR' : 'PRESSIONE QUALQUER TECLA', W / 2, by + 220, View.portrait ? 26 : 30, C.yellow, 'center', F1, 12);
+    }
+    // créditos
+    txt(ctx, 'Tribute to Marcelo — AI Professor', W / 2, H - 90, View.portrait ? 24 : 28, C.cyan, 'center', F1, 14);
+    txt(ctx, 'v' + CFG.VERSION, W / 2, H - 45, 14, C.gray, 'center');
+  }
+};
+
+/* ============================ PWA (manifest + ícone gerados por código) ============================ */
+const PWA = {
+  setup() {
+    try {
+      const icon = Sprites.make(512, 512, x => {
+        const g = x.createLinearGradient(0, 0, 0, 512);
+        g.addColorStop(0, '#1c0538'); g.addColorStop(1, '#05010f');
+        x.fillStyle = g; x.fillRect(0, 0, 512, 512);
+        x.strokeStyle = C.pink; x.lineWidth = 16; x.strokeRect(24, 24, 464, 464);
+        x.drawImage(Sprites.img.player, 64, 40, 384, 384);
+        x.fillStyle = C.cyan; x.font = '44px ' + F1; x.textAlign = 'center'; x.fillText('RP', 256, 470);
+      }).toDataURL('image/png');
+      const base = location.href.split('#')[0].split('?')[0];
+      const manifest = {
+        name: "Rafa Paoli's Shooter — Remastered", short_name: 'RP Shooter',
+        start_url: base, scope: base.replace(/[^/]*$/, ''), display: 'fullscreen', orientation: 'any',
+        background_color: '#05010f', theme_color: '#05010f',
+        icons: [{ src: icon, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }]
+      };
+      document.getElementById('manifestLink').href = 'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+      document.getElementById('appleIcon').href = icon;
+      // service worker opcional (sw.js na mesma pasta) para jogar offline
+      if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    } catch (e) {}
+  }
+};
+
+/* ============================ JOGO (estado central) ============================ */
+const Game = {
+  state: 'loading', t: 0, run: null, player: null, diff: CFG.DIFFICULTY.normal, best: 0,
+  bannerData: null, overT: 0,
+  hpMult() { return this.diff.hp * (1 + (this.run.wave - 1) * 0.07); },
+  fireMult() { return this.diff.fire * Math.min(1.8, 1 + this.run.wave * 0.04); },
+  comboMult() { return 1 + Math.min(4, Math.floor(this.run.combo / 8) * 0.5); },
+  start(diffKey) {
+    this.diff = CFG.DIFFICULTY[diffKey] || CFG.DIFFICULTY.normal;
+    this.run = {
+      score: 0, coins: 0, kills: 0, combo: 0, comboT: 0, maxCombo: 0, time: 0, wave: 1,
+      level: 1, xp: 0, xpNext: 25, shots: 0, deaths: 0, powerups: 0, rank: -1, ended: false
+    };
+    this.player = Player.create(this.diff);
+    Bullets.reset(); Enemies.reset(); Pickups.reset(); FX.reset(); Director.reset();
+    this.run.wave = 0;
+    this.bannerData = null;
+    this.best = Save.best('arcade');
+    Background.speed = 1;
+    this.state = 'playing';
+    Menu.stack = []; Menu.name = '';
+    Music.play('game');
+    AudioSys.sfx('start');
+    this.banner('PREPARE-SE!', CFG.DIFFICULTY[diffKey].name + ' · ' + Save.data.name, this.diff.color, 1.4);
+  },
+  toMenu(saveRun) {
+    if (saveRun && this.run && !this.run.ended) this.finishRun();
+    this.state = 'menu';
+    Menu.reset('main');
+    Music.play('menu');
+  },
+  pause() {
+    if (this.state !== 'playing') return;
+    this.state = 'paused'; Menu.reset('pause'); AudioSys.sfx('back');
+  },
+  resume() { this.state = 'playing'; Menu.name = ''; Menu.stack = []; },
+  // grava recordes, moedas e estatísticas
+  finishRun() {
+    const R = this.run; if (R.ended) return;
+    R.ended = true;
+    const st = Save.data.stats;
+    st.kills += R.kills; st.games++; st.time += R.time; st.shots += R.shots; st.deaths += R.deaths;
+    st.bestCombo = Math.max(st.bestCombo, R.maxCombo);
+    Save.data.coins += R.coins;
+    R.rank = R.score > 0 ? Save.addRecord('arcade', { name: Save.data.name, score: R.score, wave: R.wave, diff: this.diff.key, date: Date.now() }) : -1;
+    Save.save();
+  },
+  gameOver() {
+    this.finishRun();
+    this.state = 'gameover';
+    Menu.reset('gameover');
+    Music.stop();
+    AudioSys.sfx('gameover');
+  },
+  addXP(n) {
+    const R = this.run;
+    R.xp += n;
+    while (R.xp >= R.xpNext) {
+      R.xp -= R.xpNext; R.level++; R.xpNext = Math.round(25 + R.level * 18);
+      const p = this.player;
+      if (R.level % 3 === 0) p.bombs = Math.min(9, p.bombs + 1);
+      FX.ring(p.x, p.y, 30, 260, 0.6, C.cyan, 10);
+      this.banner('LEVEL UP!', 'LV ' + R.level + ' · dano +5%' + (R.level % 3 === 0 ? ' · +1 BOMBA' : ''), C.cyan, 1.2);
+      AudioSys.sfx('levelup');
+    }
+  },
+  banner(text, sub, color, dur) { this.bannerData = { text, sub, color, t: 0, dur: dur || 1.5 }; },
+  onResize() {
+    if (this.player) {
+      this.player.x = U.clamp(this.player.x, 40, View.W - 40);
+      this.player.y = U.clamp(this.player.y, 90, View.H - 50);
+    }
+  },
+  pointer(type, x, y) {
+    if (this.state === 'menu' || this.state === 'paused' || this.state === 'gameover') Menu.pointer(type, x, y);
+  },
+  /* ---------- atualização (passo fixo) ---------- */
+  update(dt) {
+    this.t += dt;
+    Input.pollPad();
+    switch (this.state) {
+      case 'loading': Loader.update(dt); break;
+      case 'menu': case 'paused': case 'gameover':
+        Menu.update(dt);
+        if (this.state === 'menu') Background.update(dt * 0.3);
+        if (this.state === 'gameover') { FX.update(dt); FX.updateCamera(dt); }
+        break;
+      case 'playing': this.updatePlay(dt); break;
+    }
+    Input.endStep();
+  },
+  updatePlay(dt) {
+    if (Input.hit('pause')) { this.pause(); return; }
+    FX.updateCamera(dt);
+    // hit-stop: congela o mundo por alguns milissegundos
+    if (FX.stop > 0) { FX.stop -= dt; return; }
+    const R = this.run, p = this.player;
+    R.time += dt;
+    Background.update(dt);
+    Player.update(p, dt);
+    if (this.state !== 'playing') return; // pode ter virado game over
+    Director.update(dt);
+    Enemies.update(dt);
+    Bullets.update(dt);
+    Pickups.update(dt);
+    this.collisions();
+    FX.update(dt);
+    // combo decai
+    if (R.comboT > 0) { R.comboT -= dt; if (R.comboT <= 0) R.combo = 0; }
+    if (this.bannerData) { this.bannerData.t += dt; if (this.bannerData.t > this.bannerData.dur) this.bannerData = null; }
+    Bullets.player.sweep(); Bullets.enemy.sweep(); Enemies.pool.sweep(); Pickups.pool.sweep();
+  },
+  collisions() {
+    const p = this.player;
+    // tiros do jogador x inimigos
+    for (const b of Bullets.player.list) {
+      if (!b.active) continue;
+      for (const e of Enemies.pool.list) {
+        if (!e.active || e === b.lastHit) continue;
+        const rr = e.r + b.r + 34;
+        if (U.dist2(b.x, b.y, e.x, e.y) > rr * rr) continue;
+        // escudo da Égide
+        if (e.def.blocks && e.def.blocks(e, b)) {
+          e.sHp -= b.dmg; e.sFlash = 0.06; e.sRegen = e.sHp <= 0 ? 5 : 1.6;
+          FX.sparks(b.x, b.y, 5, C.cyan, Math.atan2(b.y - e.y, b.x - e.x), 0.6, 200, 500);
+          if (e.sHp <= 0) { FX.ring(e.x, e.y, e.r, e.r + 90, 0.4, C.cyan, 8); FX.text(e.x, e.y - 70, 'ESCUDO QUEBRADO!', C.cyan, 20, 1); AudioSys.sfx('shield'); }
+          else AudioSys.sfx('block');
+          b.active = false; break;
+        }
+        const r2 = e.r + b.r;
+        if (U.dist2(b.x, b.y, e.x, e.y) <= r2 * r2) {
+          FX.sparks(b.x, b.y, 3, e.def.color, -Math.PI / 2 + Math.PI, 1.2, 150, 450);
+          Enemies.damage(e, b.dmg);
+          if (b.pierce > 0) { b.pierce--; b.lastHit = e; }
+          else { b.active = false; break; }
+        }
+      }
+    }
+    if (!p.alive) return;
+    // tiros inimigos x jogador (hitbox pequeno)
+    for (const b of Bullets.enemy.list) {
+      if (!b.active) continue;
+      const r2 = b.r + p.r;
+      if (U.dist2(b.x, b.y, p.x, p.y + 2) <= r2 * r2) {
+        b.active = false;
+        Player.hurt(p);
+        if (!p.alive) return;
+      } else if (p.shield > 0 && U.dist2(b.x, b.y, p.x, p.y) < 64 * 64) {
+        // escudo absorve tiros que tocam a bolha (sem perder o escudo)
+        b.active = false; FX.sparks(b.x, b.y, 3, C.cyan, Math.atan2(b.y - p.y, b.x - p.x), 0.5, 100, 300);
+      }
+    }
+    // corpo a corpo: inimigos x jogador
+    for (const e of Enemies.pool.list) {
+      if (!e.active) continue;
+      const r2 = e.r * 0.8 + 20;
+      if (U.dist2(e.x, e.y, p.x, p.y) <= r2 * r2) {
+        const was = p.invuln > 0 || p.overdrive > 0;
+        Player.hurt(p);
+        Enemies.damage(e, e.type === 'kamikaze' || p.overdrive > 0 ? 999 : (was ? 0.2 : 10), true);
+        if (!p.alive) return;
+      }
+    }
+  },
+  /* ---------- desenho ---------- */
+  render() {
+    const ctx = View.ctx, W = View.W, H = View.H;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    if (this.state === 'loading') { Loader.draw(ctx); return; }
+    if (this.state === 'menu') { MenuBG.draw(ctx); Menu.draw(ctx); return; }
+    // mundo (com tremor de tela)
+    ctx.save();
+    ctx.translate(FX.sx, FX.sy);
+    Background.draw(ctx);
+    FX.drawBack(ctx);
+    Pickups.draw(ctx);
+    Enemies.draw(ctx);
+    Player.draw(ctx, this.player);
+    Bullets.draw(ctx);
+    FX.drawFront(ctx);
+    ctx.restore();
+    FX.drawOverlay(ctx);
+    // HUD (sem tremor)
+    HUD.draw(ctx);
+    this.drawBanner(ctx);
+    if (this.state === 'paused' || this.state === 'gameover') Menu.draw(ctx);
+  },
+  drawBanner(ctx) {
+    const b = this.bannerData; if (!b) return;
+    const W = View.W, H = View.H;
+    const inT = Math.min(1, b.t / 0.25), outT = Math.min(1, (b.dur - b.t) / 0.3);
+    const a = Math.min(inT, outT), sc = 0.6 + U.ease(inT) * 0.4;
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.translate(W / 2, H * 0.36); ctx.scale(sc, sc);
+    ctx.fillStyle = 'rgba(5,1,15,0.55)'; ctx.fillRect(-W, -70, W * 2, b.sub ? 140 : 110);
+    ctx.fillStyle = b.color; ctx.fillRect(-W, -70, W * 2, 3); ctx.fillRect(-W, (b.sub ? 70 : 40), W * 2, 3);
+    txt(ctx, b.text, 0, 0, View.portrait ? 50 : 64, b.color, 'center', F1, 22, 'middle');
+    if (b.sub) txt(ctx, b.sub, 0, 46, 20, '#ffffff', 'center', F1, 0, 'middle');
+    ctx.restore();
+  }
+};
+
+/* ============================ LOOP PRINCIPAL (passo fixo) ============================ */
+const Main = {
+  acc: 0, last: 0,
+  start() {
+    View.init();
+    Save.data = Save.defaults(); // padrão até o IndexedDB carregar
+    Input.init();
+    // pausa automática ao trocar de aba / bloquear o iPhone
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { Game.pause(); if (AudioSys.ctx) AudioSys.ctx.suspend(); }
+      else if (AudioSys.ctx) AudioSys.ctx.resume();
+    });
+    Loader.run();
+    this.last = performance.now();
+    requestAnimationFrame(t => this.frame(t));
+  },
+  frame(now) {
+    let dt = (now - this.last) / 1000; this.last = now;
+    if (dt > 0.25) dt = 0.25;
+    this.acc += dt;
+    let steps = 0;
+    while (this.acc >= CFG.STEP && steps < CFG.MAX_STEPS) {
+      Game.update(CFG.STEP);
+      this.acc -= CFG.STEP; steps++;
+    }
+    if (steps >= CFG.MAX_STEPS) this.acc = 0;
+    Game.render();
+    requestAnimationFrame(t => this.frame(t));
+  }
+};
+
+Main.start();
+</script>
+</body>
+</html>
