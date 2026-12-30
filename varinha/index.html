@@ -29,20 +29,21 @@ button:focus-visible{outline:3px solid var(--giz);outline-offset:3px}
 </head>
 <body>
 <div id="jogo"></div>
-<div id="pc">Segure o botão do mouse e desenhe. <b>E</b>: estocada · <b>P</b>: portal · <b>setas</b>: olhar · <b>roda</b>: distância do objeto</div>
+<div id="pc">Mexa o mouse rápido: raio. Segure o botão e desenhe: outros feitiços. <b>E</b>: estocada · <b>P</b>: portal · <b>setas</b>: olhar · <b>roda</b>: distância do objeto</div>
 <main id="capa"><div>
 <h1>Varinha</h1>
-<p class="sub">Magia no seu quarto. Segure o gatilho, desenhe o símbolo no ar e solte.</p>
+<p class="sub">Magia no seu quarto, sem precisar do gatilho. Sacuda a varinha para atacar. Para os outros feitiços, pare a mão, desenhe o símbolo no ar e pare de novo.</p>
 <button id="entrar" disabled>Entrar no quarto</button><button id="paredes" class="sec" disabled>Entrar com paredes escaneadas</button><button id="testar" class="sec">Testar no computador</button>
 <p id="aviso" role="status">Procurando o óculos…</p>
 <div class="gestos">
+<div><svg viewBox="0 0 100 100"><path d="M58 10L26 54h24l-8 36 34-46H52z"/></svg><b>Raio</b><span>Sacuda a varinha na direção do bicho. Ataca na hora, sem gatilho.</span></div>
 <div><svg viewBox="0 0 100 100"><path d="M50 14a36 36 0 1 1-1 0"/></svg><b>Lumiar</b><span>Círculo. Escurece o quarto e acende a ponta. Repita para apagar.</span></div>
-<div><svg viewBox="0 0 100 100"><path d="M50 88V14M34 32l16-18 16 18"/></svg><b>Flutua</b><span>Linha para cima. Levanta o que você mirou. Gatilho solta.</span></div>
+<div><svg viewBox="0 0 100 100"><path d="M50 88V14M34 32l16-18 16 18"/></svg><b>Flutua</b><span>Linha para cima. Levanta o que você mirou. Sacuda para arremessar.</span></div>
 <div><svg viewBox="0 0 100 100"><path d="M18 82l42-42M56 18h26v26M82 18L60 40"/></svg><b>Sai pra lá</b><span>Estocada para a frente. Empurra tudo na sua mira.</span></div>
-<div><svg viewBox="0 0 100 100"><path d="M24 18h50L28 78h50"/></svg><b>Fagulha</b><span>Um Z no ar. Carrega 3 bolas de fogo, uma por gatilho.</span></div>
+<div><svg viewBox="0 0 100 100"><path d="M24 18h50L28 78h50"/></svg><b>Fagulha</b><span>Um Z no ar. Carrega 3 bolas de fogo que explodem em área. Sacuda para lançar.</span></div>
 </div>
-<p class="dica">Aperte <b>A</b> ou <b>X</b> no controle para abrir o portal. Se o chão estiver na altura errada, encoste o controle nele e aperte <b>B</b> ou <b>Y</b>. O modo com paredes usa o quarto escaneado na configuração de espaço do Quest. Deixe uma área livre em volta de você.</p>
-<p class="dica">Versão 3</p>
+<p class="dica">O gatilho continua funcionando: segure, desenhe e solte. Aperte <b>A</b> ou <b>X</b> no controle para abrir o portal. Se o chão estiver na altura errada, encoste o controle nele e aperte <b>B</b> ou <b>Y</b>. O modo com paredes usa o quarto escaneado na configuração de espaço do Quest. Deixe uma área livre em volta de você.</p>
+<p class="dica">Versão 4</p>
 </div></main>
 
 <script type="module">
@@ -55,7 +56,11 @@ const CFG={
   vidas:5, velocidadeBicho:.45, velocidadeFogo:7, bolasPorCarga:3,
   escuridao:.86,          // 0 = quarto normal, 1 = breu
   tamanhoMinimoGesto:.12, // metros
-  estocada:.16            // metros para a frente
+  estocada:.16,           // metros para a frente
+  semGatilho:true,        // desenhar feitiços sem apertar nada (no óculos)
+  sacudida:9,             // força para soltar o raio (rad/s). Menor = mais sensível
+  velocidadeRaio:11, esperaRaio:.35,
+  tamanhoLivre:.22        // tamanho mínimo do desenho sem gatilho, em metros
 };
 
 /* ===== Cena ===== */
@@ -251,15 +256,15 @@ function falar(t,pos,larg=.5){
   const c=document.createElement('canvas');c.width=768;c.height=160;const x=c.getContext('2d');x.font='700 88px Georgia,serif';x.textAlign='center';x.textBaseline='middle';x.lineWidth=14;x.lineJoin='round';x.strokeStyle='#0d2b2a';x.strokeText(t,384,80,740);x.fillStyle='#ffe3bd';x.fillText(t,384,80,740);
   const tx=new THREE.CanvasTexture(c);tx.colorSpace=THREE.SRGBColorSpace; const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tx,transparent:true,depthTest:false})); s.scale.set(larg,larg*160/768,1); s.position.copy(pos); s.renderOrder=9; scene.add(s); textos.push({s,v:1.5});
 }
-const cp=document.createElement('canvas');cp.width=1024;cp.height=760;const cx=cp.getContext('2d'),tp=new THREE.CanvasTexture(cp);tp.colorSpace=THREE.SRGBColorSpace;tp.anisotropy=4;
-const quadro=new THREE.Mesh(new THREE.PlaneGeometry(.78,.579),new THREE.MeshBasicMaterial({map:tp}));quadro.visible=false;scene.add(quadro);
+const cp=document.createElement('canvas');cp.width=1024;cp.height=892;const cx=cp.getContext('2d'),tp=new THREE.CanvasTexture(cp);tp.colorSpace=THREE.SRGBColorSpace;tp.anisotropy=4;
+const quadro=new THREE.Mesh(new THREE.PlaneGeometry(.78,.68),new THREE.MeshBasicMaterial({map:tp}));quadro.visible=false;scene.add(quadro);
 function painel(){
-  const x=cx;x.fillStyle='#123a37';x.fillRect(0,0,1024,760);x.strokeStyle='#a3bdb3';x.lineWidth=6;x.strokeRect(14,14,996,732);
-  const linhas=[['Lumiar','Círculo: acende e apaga',[[50,12],...Array.from({length:25},(_,i)=>[50+38*Math.sin(i/24*6.283),50-38*Math.cos(i/24*6.283)])]],['Flutua','Linha para cima, mirando no objeto',[[50,90],[50,10],[34,30],[50,10],[66,30]]],['Sai pra lá','Estocada para a frente',[[14,86],[84,16],[56,18],[84,16],[82,44]]],['Fagulha','Z no ar, depois gatilho atira',[[18,16],[80,16],[22,84],[84,84]]]];
+  const x=cx;x.fillStyle='#123a37';x.fillRect(0,0,1024,892);x.strokeStyle='#a3bdb3';x.lineWidth=6;x.strokeRect(14,14,996,864);
+  const linhas=[['Raio','Sacuda a varinha: ataca sem gatilho',[[58,8],[26,54],[50,54],[42,92],[76,44],[52,44],[58,8]]],['Lumiar','Círculo: acende e apaga',[[50,12],...Array.from({length:25},(_,i)=>[50+38*Math.sin(i/24*6.283),50-38*Math.cos(i/24*6.283)])]],['Flutua','Linha para cima, mirando no objeto',[[50,90],[50,10],[34,30],[50,10],[66,30]]],['Sai pra lá','Estocada para a frente',[[14,86],[84,16],[56,18],[84,16],[82,44]]],['Fagulha','Z no ar, depois sacuda para lançar',[[18,16],[80,16],[22,84],[84,84]]]];
   linhas.forEach(([n,d,p],i)=>{const y=44+i*132;x.strokeStyle='#ff9d4d';x.lineWidth=8;x.lineCap=x.lineJoin='round';x.beginPath();p.forEach(([a,b],k)=>x[k?'lineTo':'moveTo'](54+a,y+b));x.stroke();x.textAlign='left';x.textBaseline='alphabetic';x.fillStyle='#eef3e6';x.font='700 50px Georgia,serif';x.fillText(n,200,y+44);x.fillStyle='#c4d6cd';x.font='36px "Trebuchet MS",sans-serif';x.fillText(d,200,y+90);});
-  x.fillStyle='#0d2b2a';x.fillRect(34,586,956,140);x.fillStyle='#ffe3bd';x.font='700 42px "Trebuchet MS",sans-serif';
-  x.fillText(`Pontos ${pontosJogo}`,60,642);x.fillText(`Vidas ${vidas}`,400,642);x.fillText(`Recorde ${recorde}`,650,642);
-  x.fillStyle='#c4d6cd';x.font='34px "Trebuchet MS",sans-serif';x.fillText(jogando?`Onda ${onda}: não deixe os bichos encostarem em você`:'Aperte A ou X para abrir o portal',60,700);tp.needsUpdate=true;
+  x.fillStyle='#0d2b2a';x.fillRect(34,718,956,140);x.fillStyle='#ffe3bd';x.font='700 42px "Trebuchet MS",sans-serif';
+  x.fillText(`Pontos ${pontosJogo}`,60,774);x.fillText(`Vidas ${vidas}`,400,774);x.fillText(`Recorde ${recorde}`,650,774);
+  x.fillStyle='#c4d6cd';x.font='34px "Trebuchet MS",sans-serif';x.fillText(jogando?`Onda ${onda}: não deixe os bichos encostarem em você`:'Aperte A ou X para abrir o portal',60,832);tp.needsUpdate=true;
 }
 function porQuadro(){ const f=frente.clone().setY(0).normalize().applyAxisAngle(V(0,1,0),.75),a=V(cab.x,1.45,cab.z),h=raio(a,a.clone().addScaledVector(f,1.6)); quadro.position.copy(h?h.ponto.addScaledVector(f,-.1):a.addScaledVector(f,1.5)); quadro.lookAt(cab.x,1.45,cab.z); quadro.visible=true; painel(); }
 
@@ -292,9 +297,16 @@ const vibrar=(f,ms)=>{try{maoXR?.gamepad?.hapticActuators?.[0]?.pulse(f,ms);}cat
 const texQ=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');for(let i=0;i<70;i++){const a=Math.random()*6.3,r=Math.random()**.7*38,s=rnd(6,20),g=x.createRadialGradient(64+Math.cos(a)*r,64+Math.sin(a)*r,0,64+Math.cos(a)*r,64+Math.sin(a)*r,s);g.addColorStop(0,'rgba(12,8,6,.35)');g.addColorStop(1,'rgba(12,8,6,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}return new THREE.CanvasTexture(c);})();
 function queimar(h){ const m=new THREE.Mesh(new THREE.PlaneGeometry(.34,.34),new THREE.MeshBasicMaterial({map:texQ,transparent:true,depthWrite:false})); m.position.copy(h.ponto).addScaledVector(h.normal,.012); m.quaternion.setFromUnitVectors(V(0,0,1),h.normal); m.rotateZ(rnd(0,6)); m.renderOrder=1; scene.add(m); marcas.push({m,v:30}); if(marcas.length>20)marcas[0].v=0; }
 function mirar(max=.32){ let melhor=null,ma=max; for(const c of corpos){ const d=c.pos.clone().sub(tip),l=d.length(); if(l>6)continue; const a=Math.max(0,d.angleTo(dir)-Math.atan(c.r/l)); if(a<ma){ma=a;melhor=c;} } return melhor; }
-function atirar(){
-  municao--; const d=dir.clone(),al=mirar(.2); if(al)d.lerp(al.pos.clone().sub(tip).normalize(),.8).normalize();
-  const g=new THREE.Mesh(new THREE.SphereGeometry(.03,14,10),new THREE.MeshBasicMaterial({color:0xffc861})); g.position.copy(tip); scene.add(g); bolas.push({g,vel:d.multiplyScalar(CFG.velocidadeFogo),v:3}); ruido(.35,900,.35); som(420,90,.3,'sawtooth',.07); vibrar(.9,90);
+function disparar(raioAzul){
+  const d=dir.clone(),al=mirar(raioAzul?.45:.2); if(al)d.lerp(al.pos.clone().sub(tip).normalize(),raioAzul?1:.8).normalize();
+  const cor=raioAzul?0x6fd0ff:0xff7a2e,g=new THREE.Mesh(new THREE.SphereGeometry(raioAzul?.018:.03,14,10),new THREE.MeshBasicMaterial({color:raioAzul?0xe6f9ff:0xffc861})); g.position.copy(tip); scene.add(g);
+  bolas.push({g,cor,fogo:!raioAzul,vel:d.multiplyScalar(raioAzul?CFG.velocidadeRaio:CFG.velocidadeFogo),v:raioAzul?1.2:3});
+}
+function atirar(){ municao--; disparar(false); ruido(.35,900,.35); som(420,90,.3,'sawtooth',.07); vibrar(.9,90); }
+function atacar(){ // varinha sacudida
+  if(segurando){ const c=segurando; largar(); c.vel.copy(dir).multiplyScalar(6.5); return; }
+  if(municao>0)return atirar();
+  disparar(true); som(1500,260,.16,'sawtooth',.06); ruido(.12,3500,.2); vibrar(.7,50); part(tip,0x9fe0ff,{n:12,vel:.8,tam:.03,vida:.3});
 }
 function empurrar(){
   ruido(.4,500,.6); som(200,60,.35,'sine',.3); vibrar(1,150); for(let i=0;i<60;i++)part(tip,0x9fe8ff,{vel:.5,tam:.04,vida:.5,dir:dir.clone().multiplyScalar(rnd(2,6))});
@@ -311,17 +323,46 @@ function lancar(g,al){
     const objs=corpos.filter(c=>c.tipo==='obj'),c=objs[Math.random()*objs.length|0]; c.vel.set(rnd(-.5,.5),2.4,rnd(-.5,.5)); c.gira.set(rnd(-8,8),rnd(-8,8),0); part(c.pos,0xff7ad0,{n:14,vel:.6}); return; }
   falar(NOMES[g],onde,.36); part(tip,0xffd9a0,{n:20,vel:.8});
 }
+function largar(){ const c=segurando; segurando=null; if(c.tipo==='bicho'){c.estado='solto';c.solto=0;} c.vel.clampLength(0,8); c.gira.set(rnd(-4,4),rnd(-4,4),rnd(-4,4)); som(600,250,.2,'sine',.1); vibrar(.4,50); }
 function apertar(){
-  if(segurando){ const c=segurando; segurando=null; if(c.tipo==='bicho'){c.estado='solto';c.solto=0;} c.vel.clampLength(0,8); c.gira.set(rnd(-4,4),rnd(-4,4),rnd(-4,4)); som(600,250,.2,'sine',.1); vibrar(.4,50); return; }
+  if(segurando)return largar();
   if(municao>0)return atirar();
   const f=frente.clone().setY(0).normalize(); desenho={pts:[],f,d:V().crossVectors(f,V(0,1,0)).normalize(),o:tip.clone(),ult:tip.clone(),alvo:mirar()}; anotar();
 }
-function anotar(){ const p=tip.clone().sub(desenho.o); desenho.pts.push({x:p.dot(desenho.d),y:p.y,z:p.dot(desenho.f)}); }
-function soltar(){ if(!desenho)return; anotar(); const g=desenho; desenho=null; lancar(reconhecer(g.pts),g.alvo); }
+function anotar(){ const p=tip.clone(); if(desenho.livre)p.sub(cab); p.sub(desenho.o); desenho.pts.push({x:p.dot(desenho.d),y:p.y,z:p.dot(desenho.f)}); }
+function soltar(){ if(!desenho||desenho.livre)return; anotar(); const g=desenho; desenho=null; lancar(reconhecer(g.pts),g.alvo); }
+
+/* ===== Sem gatilho: sacudir ataca, desenhar lança ===== */
+const mov={ok:false,dir:V(),pos:V(),v:0,w:0,espera:0,sac:null,parado:0,tempo:0};
+function moverVarinha(dt,livre){
+  mov.espera-=dt; const p=tip.clone().sub(cab); // relativo à cabeça: andar pelo quarto não conta
+  const manual=desenho&&!desenho.livre, w=dt>0?mov.dir.angleTo(dir)/dt:0, v=dt>0?mov.pos.distanceTo(p)/dt:0, antes=mov.dir.clone();
+  const pular=!mov.ok||manual||dt<=0||dt>=.05||v>15; // travada ou salto do rastreamento
+  mov.dir.copy(dir); mov.pos.copy(p); mov.ok=true;
+  if(pular){ mov.sac=null; mov.v=mov.w=0; if(desenho?.livre)desenho=null; return; }
+  mov.w+=(w-mov.w)*.6; mov.v+=(v-mov.v)*.5;
+  // sacudida: giro curto e forte que termina apontando para a frente (o recuo da mão não dispara)
+  if(!mov.sac&&mov.w>CFG.sacudida*.4)mov.sac={ini:antes,pico:0,t:0,fortes:0};
+  if(mov.sac){ const s=mov.sac; s.t+=dt; s.pico=Math.max(s.pico,mov.w); if(mov.w>CFG.sacudida)s.fortes++;
+    if(mov.w<s.pico*.5||s.t>.5){ mov.sac=null; const fim=dir.angleTo(frente);
+      if(s.fortes>=2&&s.t<=.5&&s.ini.angleTo(dir)>.3&&fim<.9&&fim<s.ini.angleTo(frente)+.1&&mov.espera<=0){ mov.espera=CFG.esperaRaio; mov.v=0; if(desenho?.livre)desenho=null; atacar(); return; } } }
+  if(!livre||!CFG.semGatilho||segurando||municao>0){ if(desenho?.livre)desenho=null; return; }
+  if(!desenho){ if(mov.v>.45&&mov.espera<=0){ const f=frente.clone().setY(0).normalize(); desenho={livre:true,pts:[],f,d:V().crossVectors(f,V(0,1,0)).normalize(),o:p.clone(),ult:tip.clone(),alvo:mirar()}; mov.parado=mov.tempo=0; anotar(); } return; }
+  const u=desenho.pts[desenho.pts.length-1],q=p.clone().sub(desenho.o); if(Math.hypot(q.dot(desenho.d)-u.x,q.y-u.y,q.dot(desenho.f)-u.z)>.004)anotar();
+  mov.tempo+=dt; mov.parado=mov.v<.18?mov.parado+dt:0;
+  if(mov.tempo>4){ desenho=null; mov.espera=.3; return; }
+  if(mov.parado>.16){ anotar(); const g=desenho; desenho=null; mov.espera=.3; lancarLivre(g); }
+}
+function lancarLivre(g){ // movimento que não é feitiço é ignorado, sem "Ops!"
+  const xs=g.pts.map(p=>p.x),ys=g.pts.map(p=>p.y),diag=Math.hypot(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)),n=reconhecer(g.pts);
+  if(!n||n==='errado')return; if(n==='empurrar'){ if(g.pts[g.pts.length-1].z-g.pts[0].z<CFG.tamanhoLivre)return; } else if(diag<CFG.tamanhoLivre)return;
+  if(n==='levitar'&&!corpos.includes(g.alvo))return;
+  lancar(n,g.alvo);
+}
 
 /* ===== Controles do Quest ===== */
-const ctrl=[0,1].map(i=>{ const c=renderer.xr.getController(i); scene.add(c); c.addEventListener('connected',e=>{c.userData.src=e.data; if(!ativo||e.data.handedness==='right')pegar(c);}); c.addEventListener('disconnected',()=>{c.userData.src=null;if(ativo===c){ativo=null;desenho=null;}}); c.addEventListener('selectstart',()=>{ if(ativo!==c){ if(desenho||segurando)return; pegar(c); atualizarVarinha(); } apertar(); }); c.addEventListener('selectend',()=>{if(ativo===c)soltar();}); return c; });
-var ativo; function pegar(c){ativo=c;maoXR=c.userData.src;c.add(varinha);varinha.position.set(0,0,0);varinha.quaternion.identity();}
+const ctrl=[0,1].map(i=>{ const c=renderer.xr.getController(i); scene.add(c); c.addEventListener('connected',e=>{c.userData.src=e.data; if(!ativo||e.data.handedness==='right')pegar(c);}); c.addEventListener('disconnected',()=>{c.userData.src=null;if(ativo===c){ativo=null;desenho=null;}}); c.addEventListener('selectstart',()=>{ if(ativo!==c){ if((desenho&&!desenho.livre)||segurando)return; pegar(c); atualizarVarinha(); } apertar(); }); c.addEventListener('selectend',()=>{if(ativo===c)soltar();}); return c; });
+var ativo; function pegar(c){mov.ok=false;ativo=c;maoXR=c.userData.src;c.add(varinha);varinha.position.set(0,0,0);varinha.quaternion.identity();}
 function atualizarVarinha(){ varinha.updateWorldMatrix(true,true); ponta.getWorldPosition(tip); varinha.getWorldDirection(dir).negate(); }
 let botaoAntes=false,chaoAntes=false;
 function lerBotoes(dt){ let b=false,by=null; for(const c of ctrl){const gp=c.userData.src?.gamepad;if(!gp)continue;if(gp.buttons[4]?.pressed)b=true;if(gp.buttons[5]?.pressed)by=c;if(segurando&&c===ativo&&Math.abs(gp.axes[3]||0)>.2)distSeg=clamp(distSeg-gp.axes[3]*dt*2,.35,5);} if(b&&!botaoAntes)abrirPortal(); botaoAntes=b; if(by&&!chaoAntes)acertarChao(by); chaoAntes=!!by; }
@@ -333,7 +374,7 @@ else navigator.xr.isSessionSupported('immersive-ar').then(ok=>{$('entrar').disab
 let abrindo=false,simples=true;
 async function diagnostico(){
   let perm='?'; try{perm=(await navigator.permissions.query({name:'xr-spatial-tracking'})).state;}catch{}
-  return `v3 · permissão: ${perm} · https: ${isSecureContext?'sim':'não'} · dentro de outra página: ${self!==top?'sim':'não'} · ${(navigator.userAgent.match(/OculusBrowser\/[\d.]+|Chrome\/[\d.]+/)||['navegador?'])[0]}`;
+  return `v4 · permissão: ${perm} · https: ${isSecureContext?'sim':'não'} · dentro de outra página: ${self!==top?'sim':'não'} · ${(navigator.userAgent.match(/OculusBrowser\/[\d.]+|Chrome\/[\d.]+/)||['navegador?'])[0]}`;
 }
 function entrar(comParedes){
   if(abrindo)return; abrindo=true; let etapa='abrir',s=null;
@@ -379,14 +420,15 @@ function passo(dt,frame){
     if(!montado&&(planosReais&&tempoXR>1||tempoXR>(simples?1.2:3))){ montado=true; if(!planosReais){planos=quartoFalso(cab.x,cab.z,2.2);if(!simples)falar('Quarto sem escanear',aFrente(1.2).setY(1.7),.8);} arrumarObjetos(); porQuadro(); }
     lerBotoes(dt);
   } else { if(teclas.ArrowLeft)olhar+=dt*1.5; if(teclas.ArrowRight)olhar-=dt*1.5; estoc=Math.max(0,estoc-dt*5); varinhaPC(); cab.copy(camera.position); camera.getWorldDirection(frente); }
+  if(!frame||ativo&&maoXR)moverVarinha(dt,!!frame); else mov.ok=false;
   // rastro
-  if(desenho){ const l=tip.distanceTo(desenho.ult),n=Math.min(30,Math.floor(l/.006)); if(l>.004){ for(let i=1;i<=Math.max(1,n);i++)part(desenho.ult.clone().lerp(tip,i/Math.max(1,n)),0xffb066,{tam:.022,vida:1.6,vel:.01}); desenho.ult.copy(tip); anotar(); } if(desenho.pts.length>1500)soltar(); }
+  if(desenho){ const l=tip.distanceTo(desenho.ult),n=Math.min(30,Math.floor(l/.006)); if(l>.004){ for(let i=1;i<=Math.max(1,n);i++)part(desenho.ult.clone().lerp(tip,i/Math.max(1,n)),0xffb066,{tam:.022,vida:1.6,vel:.01}); desenho.ult.copy(tip); if(!desenho.livre)anotar(); } if(desenho.pts.length>1500){if(desenho.livre)desenho=null;else soltar();} }
   // ponta e luz
   luzQ+=((luzOn?1:0)-luzQ)*Math.min(1,dt*4); breu.visible=luzQ>.01; breu.position.copy(cab); breu.material.uniforms.q.value=luzQ*CFG.escuridao; breu.material.uniforms.t.value=agora; hemi.intensity=2.2-1.9*luzQ; sol.intensity=1.4*(1-luzQ);
   luz.intensity=luzQ*2.2+(municao>0?.8:0); brilho.scale.setScalar(.7+luzQ*1.3+(municao?.45+.15*Math.sin(agora*18):0)+(desenho?.6:0)); brilho.material.color.set(municao?0xff7a2e:0xfff1c9);
   if(municao)part(tip,0xff7a2e,{tam:.03,vida:.35,vel:.15,dir:V(0,.3,0)}); if(luzOn&&Math.random()<.4)part(tip,0xffe3a8,{tam:.03,vida:.5,vel:.12});
   // mira
-  alvo=segurando||desenho?null:mirar(); alvoRing.visible=!!alvo; if(alvo){alvoRing.position.copy(alvo.pos);alvoRing.scale.setScalar(alvo.r*1.5+.02);alvoRing.lookAt(cab);}
+  alvo=segurando||desenho&&!desenho.livre?null:mirar(); alvoRing.visible=!!alvo; if(alvo){alvoRing.position.copy(alvo.pos);alvoRing.scale.setScalar(alvo.r*1.5+.02);alvoRing.lookAt(cab);}
   // ondas
   if(jogando){ relogio-=dt; if(faltam>0&&relogio<=0){faltam--;relogio=Math.max(.8,2.6-onda*.2);novoBicho();} if(!faltam&&!corpos.some(c=>c.tipo==='bicho'))fimDeOnda(true); }
   portalQ+=((portalOn?1:0)-portalQ)*Math.min(1,dt*2.5); portal.visible=portalQ>.02; portal.material.uniforms.q.value=portalQ; portal.material.uniforms.t.value=agora;
@@ -409,16 +451,16 @@ function passo(dt,frame){
   // bolas de fogo
   for(let i=bolas.length-1;i>=0;i--){ const b=bolas[i],a=b.g.position.clone(),n=a.clone().addScaledVector(b.vel,dt); b.v-=dt; let fim=b.v<=0;
     const seg=new THREE.Line3(a,n),q=V(); for(const c of corpos){ seg.closestPointToPoint(c.pos,true,q); if(q.distanceTo(c.pos)<c.r+.06){ fim=true; n.copy(q); if(c.tipo==='bicho')estourar(c,10); else{ c.vel.addScaledVector(b.vel,.28); c.vel.y+=1; c.gira.set(rnd(-8,8),rnd(-8,8),rnd(-8,8)); } break; } }
-    if(!fim){ const h=raio(a,n); if(h){fim=true;n.copy(h.ponto);queimar(h);} }
-    b.g.position.copy(n); part(n,0xff7a2e,{n:3,tam:.06,vida:.35,vel:.3}); part(n,0xffd060,{tam:.05,vida:.2});
-    if(fim){ part(n,0xff7a2e,{n:45,vel:1.8,tam:.05,vida:.7,grav:2}); ruido(.3,700,.4); for(const c of corpos)if(c.chama&&!c.chama.visible&&c.pos.distanceTo(n)<.3){c.chama.visible=true;som(500,900,.2,'sine',.08);} scene.remove(b.g);b.g.geometry.dispose();b.g.material.dispose();bolas.splice(i,1); } }
+    if(!fim){ const h=raio(a,n); if(h){fim=true;n.copy(h.ponto);if(b.fogo)queimar(h);} }
+    b.g.position.copy(n); for(let k=1;k<=3;k++)part(a.clone().lerp(n,k/3),b.cor,{tam:b.fogo?.06:.035,vida:.3,vel:b.fogo?.3:.08}); if(b.fogo)part(n,0xffd060,{tam:.05,vida:.2});
+    if(fim){ part(n,b.cor,{n:b.fogo?45:18,vel:b.fogo?1.8:1,tam:b.fogo?.05:.03,vida:b.fogo?.7:.35,grav:2}); ruido(b.fogo?.3:.1,b.fogo?700:2500,b.fogo?.4:.15); if(b.fogo)for(const c of [...corpos])if(c.tipo==='bicho'&&c.pos.distanceTo(n)<.6)estourar(c,10,'bum!'); if(b.fogo)for(const c of corpos)if(c.chama&&!c.chama.visible&&c.pos.distanceTo(n)<.3){c.chama.visible=true;som(500,900,.2,'sine',.08);} scene.remove(b.g);b.g.geometry.dispose();b.g.material.dispose();bolas.splice(i,1); } }
   for(let i=marcas.length-1;i>=0;i--){const m=marcas[i];m.v-=dt;m.m.material.opacity=clamp(m.v/4,0,1);if(m.v<=0){scene.remove(m.m);m.m.geometry.dispose();m.m.material.dispose();marcas.splice(i,1);}}
   for(let i=textos.length-1;i>=0;i--){const t=textos[i];t.v-=dt;t.s.position.y+=dt*.12;t.s.material.opacity=clamp(t.v*2,0,1);if(t.v<=0){scene.remove(t.s);t.s.material.map.dispose();t.s.material.dispose();textos.splice(i,1);}}
   moverParticulas(dt);
 }
 let ultimo=0;
 renderer.setAnimationLoop((t,frame)=>{ const dt=Math.min(.05,Math.max(0,(t-ultimo)/1000)); ultimo=t; const xr=renderer.xr.isPresenting&&frame; if(!pc&&!xr)return; passo(dt,xr?frame:null); renderer.render(scene,camera); });
-window.varinhaDebug={reconhecer,get e(){return{luzOn,municao,segurando,vidas,pontosJogo,onda,jogando,planos,planosReais,corpos,bolas,marcas,tip,dir,cab,montado,portal,ativo,pedestal,mirar}}};
+window.varinhaDebug={reconhecer,moverVarinha,frente,novoBicho,abrirPortal,CFG,get desenho(){return desenho},get e(){return{luzOn,municao,segurando,vidas,pontosJogo,onda,jogando,planos,planosReais,corpos,bolas,marcas,tip,dir,cab,montado,portal,ativo,pedestal,mirar}}};
 </script>
 </body>
 </html>
